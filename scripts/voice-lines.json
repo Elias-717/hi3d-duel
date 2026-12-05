@@ -1,0 +1,338 @@
+{
+  "_note": "Commentary clips. Generate with: python scripts/gen-voice.py  (needs: pip install edge-tts). Output: assets/voice/<id>.mp3 + manifest.json. Lines are name-free so they can be pre-generated. mood sets delivery: hype = fast/high/loud, big = slower and punchy, tense = slow and low, calm = neutral. kind: announcer = ring PA (reverb), callout = deep fight-mic voice for hits/blocks (mic effect in display/audio.js), caster = booth commentator.",
+  "voices": {
+    "announcer": {
+      "voice": "en-US-GuyNeural",
+      "rate": "-6%",
+      "pitch": "-10Hz",
+      "volume": "+0%"
+    },
+    "caster": {
+      "voice": "en-US-AndrewMultilingualNeural",
+      "rate": "+8%",
+      "pitch": "+0Hz",
+      "volume": "+0%"
+    },
+    "callout": {
+      "voice": "en-US-GuyNeural",
+      "rate": "+2%",
+      "pitch": "-18Hz",
+      "volume": "+10%"
+    }
+  },
+  "moods": {
+    "hype": {
+      "rate": "+22%",
+      "pitch": "+6Hz",
+      "volume": "+10%"
+    },
+    "big": {
+      "rate": "+4%",
+      "pitch": "+3Hz",
+      "volume": "+12%"
+    },
+    "tense": {
+      "rate": "-8%",
+      "pitch": "-4Hz",
+      "volume": "+0%"
+    },
+    "calm": {
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%"
+    },
+    "epic": {
+      "rate": "-16%",
+      "pitch": "-6Hz",
+      "volume": "+25%"
+    }
+  },
+  "events": {
+    "welcome": {
+      "kind": "announcer",
+      "mood": "epic",
+      "lines": [
+        "Welcome... to DUELICIOUS!"
+      ]
+    },
+    "round1": {
+      "kind": "announcer",
+      "mood": "big",
+      "lines": [
+        "Round one!"
+      ]
+    },
+    "round2": {
+      "kind": "announcer",
+      "mood": "big",
+      "lines": [
+        "Round two!"
+      ]
+    },
+    "round3": {
+      "kind": "announcer",
+      "mood": "big",
+      "lines": [
+        "Round three!"
+      ]
+    },
+    "finalRound": {
+      "kind": "announcer",
+      "mood": "epic",
+      "lines": [
+        "Final round!"
+      ]
+    },
+    "fight": {
+      "kind": "announcer",
+      "mood": "epic",
+      "lines": [
+        "Ready?... FIGHT!",
+        "FIGHT!!"
+      ]
+    },
+    "ko": {
+      "kind": "announcer",
+      "mood": "epic",
+      "lines": [
+        "K. O.!"
+      ]
+    },
+    "time": {
+      "kind": "announcer",
+      "mood": "big",
+      "lines": [
+        "Time!"
+      ]
+    },
+    "p1wins": {
+      "kind": "announcer",
+      "mood": "big",
+      "lines": [
+        "Player one wins!"
+      ]
+    },
+    "p2wins": {
+      "kind": "announcer",
+      "mood": "big",
+      "lines": [
+        "Player two wins!"
+      ]
+    },
+    "draw": {
+      "kind": "announcer",
+      "mood": "big",
+      "lines": [
+        "Draw!"
+      ]
+    },
+    "perfect": {
+      "kind": "announcer",
+      "mood": "big",
+      "lines": [
+        "PERFECT!"
+      ]
+    },
+    "intro": {
+      "kind": "caster",
+      "mood": "hype",
+      "lines": [
+        "Two fighters, one rooftop. Let's get delicious!",
+        "The crowd is on their feet! Phones up, swords ready!",
+        "Oh, this is going to be a good one!"
+      ]
+    },
+    "matchPoint": {
+      "kind": "caster",
+      "mood": "big",
+      "lines": [
+        "One more round takes the whole match!",
+        "Match point! Can they close it out?"
+      ]
+    },
+    "allIn": {
+      "kind": "caster",
+      "mood": "hype",
+      "lines": [
+        "One round, winner takes all! I can barely breathe!",
+        "This is it! Everything comes down to this!"
+      ]
+    },
+    "firstBlood": {
+      "kind": "callout",
+      "mood": "hype",
+      "lines": [
+        "First blood!",
+        "And we have first blood!",
+        "There's the opening hit!"
+      ]
+    },
+    "hit": {
+      "kind": "callout",
+      "mood": "big",
+      "lines": [
+        "Clean hit!",
+        "Right through the guard!",
+        "Ooh, that one stings!",
+        "Wrong guard!",
+        "Found the gap!",
+        "Nice read!"
+      ]
+    },
+    "combo3": {
+      "kind": "callout",
+      "mood": "hype",
+      "lines": [
+        "Three in a row! Somebody's on fire!",
+        "Combo! They are cooking now!",
+        "No answer for that!"
+      ]
+    },
+    "combo5": {
+      "kind": "callout",
+      "mood": "hype",
+      "lines": [
+        "This is a masterclass!",
+        "Unstoppable! Absolutely unstoppable!"
+      ]
+    },
+    "powerStart": {
+      "kind": "caster",
+      "mood": "hype",
+      "lines": [
+        "Here comes the power strike!",
+        "Here comes the big one!"
+      ]
+    },
+    "powerHit": {
+      "kind": "callout",
+      "mood": "hype",
+      "lines": [
+        "DEVASTATING!",
+        "Oh my! What a blow!",
+        "That one shook the whole arena!"
+      ]
+    },
+    "block": {
+      "kind": "callout",
+      "mood": "calm",
+      "lines": [
+        "Blocked!",
+        "Denied!",
+        "Steel on steel!",
+        "Good guard!",
+        "Saw it coming!"
+      ]
+    },
+    "wall": {
+      "kind": "callout",
+      "mood": "big",
+      "lines": [
+        "What a wall! Nothing gets through!",
+        "Rock solid defence!"
+      ]
+    },
+    "parry": {
+      "kind": "callout",
+      "mood": "hype",
+      "lines": [
+        "PARRY! Read it like a book!",
+        "What timing! Wide open now!",
+        "Perfect parry!",
+        "Turned it right around!"
+      ]
+    },
+    "danger": {
+      "kind": "caster",
+      "mood": "tense",
+      "lines": [
+        "Danger zone!",
+        "Hanging by a thread!",
+        "In serious trouble now!"
+      ]
+    },
+    "bothLow": {
+      "kind": "caster",
+      "mood": "tense",
+      "lines": [
+        "One hit could end it... for either of them!",
+        "Anyone's game now!"
+      ]
+    },
+    "focusFull": {
+      "kind": "caster",
+      "mood": "big",
+      "lines": [
+        "Focus is full! Power strike is ready!",
+        "Charged up! Watch out!"
+      ]
+    },
+    "tenSeconds": {
+      "kind": "caster",
+      "mood": "hype",
+      "lines": [
+        "Ten seconds left!",
+        "Ten seconds! Make it count!"
+      ]
+    },
+    "idle": {
+      "kind": "caster",
+      "mood": "tense",
+      "lines": [
+        "Both fighters circling... who blinks first?",
+        "The tension in here is unreal...",
+        "Somebody make a move!",
+        "Patience... waiting for the opening..."
+      ]
+    },
+    "koCall": {
+      "kind": "callout",
+      "mood": "hype",
+      "lines": [
+        "It's all over!",
+        "Lights out!",
+        "Down they go!"
+      ]
+    },
+    "closeWin": {
+      "kind": "caster",
+      "mood": "hype",
+      "lines": [
+        "By the skin of their teeth!",
+        "What a comeback!"
+      ]
+    },
+    "timeWin": {
+      "kind": "caster",
+      "mood": "big",
+      "lines": [
+        "Saved by the clock!",
+        "Time runs out, and that's the round!"
+      ]
+    },
+    "drawCall": {
+      "kind": "caster",
+      "mood": "big",
+      "lines": [
+        "Neither one would give an inch!"
+      ]
+    },
+    "champion": {
+      "kind": "caster",
+      "mood": "hype",
+      "lines": [
+        "What a performance! We have a Duelicious champion!",
+        "Delicious! Absolutely delicious!",
+        "Give it up for the champion! And the loser fought with honour!"
+      ]
+    },
+    "ready": {
+      "kind": "caster",
+      "mood": "calm",
+      "lines": [
+        "Locked in!",
+        "A challenger is ready!"
+      ]
+    }
+  }
+}

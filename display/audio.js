@@ -90,6 +90,59 @@ export const sfx = {
   select() { if (!ctx) return; const t = ctx.currentTime; tone(t, 0.12, 'triangle', 880, 1760, 0.2); },
 };
 
+// Voice clips go through WebAudio. The announcer gets an arena sound: a big hall reverb plus a slapback echo,
+// so "FIGHT!" booms like a stadium PA. The caster stays dry and close, like a commentary booth.
+let hall = null;
+function arenaBus() {
+  if (hall) return hall;
+  const len = Math.floor(ctx.sampleRate * 2.6);
+  const ir = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = ir.getChannelData(ch);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.8);
+  }
+  const verb = ctx.createConvolver(); verb.buffer = ir;
+  const verbGain = ctx.createGain(); verbGain.gain.value = 0.45;
+  const delay = ctx.createDelay(1); delay.delayTime.value = 0.21;
+  const fb = ctx.createGain(); fb.gain.value = 0.32;
+  const tone = ctx.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 2600;
+  const echoGain = ctx.createGain(); echoGain.gain.value = 0.35;
+  const input = ctx.createGain();
+  input.connect(verb).connect(verbGain).connect(master);
+  input.connect(delay); delay.connect(tone).connect(fb).connect(delay); tone.connect(echoGain).connect(master);
+  hall = input;
+  return hall;
+}
+// Fight-mic chain for the deep callout voice: PA horn band (300 Hz - 3.6 kHz), mid push, soft overdrive and a
+// hard compressor, like a ringside announcer shouting into a hand mic. A little of it feeds the arena echo.
+function micChain(src) {
+  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 300; hp.Q.value = 0.9;
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3600; lp.Q.value = 0.9;
+  const mid = ctx.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 1400; mid.gain.value = 7; mid.Q.value = 1.1;
+  const drive = ctx.createWaveShaper();
+  const k = 9; const curve = new Float32Array(1024);
+  for (let i = 0; i < 1024; i++) { const x = (i / 1023) * 2 - 1; curve[i] = ((1 + k) * x) / (1 + k * Math.abs(x)); }
+  drive.curve = curve; drive.oversample = '2x';
+  const pre = ctx.createGain(); pre.gain.value = 0.7;
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -24; comp.ratio.value = 8; comp.attack.value = 0.002; comp.release.value = 0.12;
+  const out = ctx.createGain(); out.gain.value = 1.1;
+  src.connect(hp).connect(lp).connect(mid).connect(pre).connect(drive).connect(comp).connect(out);
+  out.connect(master);
+  const send = ctx.createGain(); send.gain.value = 0.35; out.connect(send).connect(arenaBus());
+}
+
+const routed = new WeakSet();
+export function routeVoice(el, kind) {
+  if (!ctx || routed.has(el)) return;
+  routed.add(el);
+  const src = ctx.createMediaElementSource(el);
+  if (kind === 'callout') return micChain(src);
+  const dry = ctx.createGain(); dry.gain.value = kind === 'announcer' ? 1.15 : 1;
+  src.connect(dry).connect(master);
+  if (kind === 'announcer') src.connect(arenaBus());
+}
+
 // Announcer via the browser's speech engine (free, offline-capable on most laptops).
 export function announce(text) {
   if (!ctx || !('speechSynthesis' in window)) return;

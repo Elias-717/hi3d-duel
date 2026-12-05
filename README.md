@@ -31,7 +31,7 @@ Stamina, cooldowns and a server-side input buffer stop spam. The server decides 
 ## How it works
 
 - **Laptop (`/display`)**: Three.js arena. Hi3D fighters are split into body parts (Hi3D character split) and animated per limb: spring-driven stances with follow-through, footwork and stepping, zone-specific slashes, hit/block/parry recoil, KO. Only fighters that have a limb split are offered, so nobody fights as a stiff statue. Slash trails, sparks, hit-stop, camera shake, synthesized sound effects. Fighting-game HUD (original design).
-- **Live commentary (`display/commentary.js`, currently switched off: `"commentary": "announcer"` in `shared/config.json`; set `"full"` to bring it back)**: free, using the browser's built-in speech engine (no API key). A ring announcer for ceremony plus an excited caster whose pitch and pace rise with the match's hype: first blood, combos, parries, power strikes, comebacks, low health, the last 10 seconds, perfect rounds. Lines also appear as subtitles. Microsoft Edge's free "Natural" voices sound best.
+- **Live commentary (`display/commentary.js`)**: pre-generated voice clips in `assets/voice/` (Microsoft neural voices via the free `edge-tts` tool; lines in `scripts/voice-lines.json`, regenerate with `python scripts/gen-voice.py`). Three voices: a ring announcer with arena reverb ("Ready?... FIGHT!", "K.O.!"), a deep fight-mic voice for hits, blocks and parries (PA filter, overdrive, compression, done live in WebAudio), and a booth caster for intros and tension. It reacts to first blood, combos, parries, power strikes, low health, the last 10 seconds and perfect rounds. `"commentary"` in `shared/config.json`: `full`, `announcer` or `off`.
 - **Phones (`/phone`)**: select flow + motion controller (DeviceMotion/DeviceOrientation) with haptics.
 - **Server (`/server`)**: Node.js + Socket.IO. Rooms, match flow, combat rules (`combat.js`), Hi3D Open Platform client for the face scan (`hi3d.js`).
 - **Tuning (`/shared/config.json`)**: every number: tilt angles, swing/twist thresholds, damage, stamina, timings, round length, face-scan settings.
@@ -64,7 +64,7 @@ See [`assets/README.md`](assets/README.md). All fighters, the sword and all 9 st
 
 - 3D models and stage images: generated with Hi3D.
 - Code: written with AI assistance (Claude Code, Claude Opus).
-- Announcer: the browser's built-in speech synthesis. Sound effects: synthesized in code.
+- Announcer and commentary: AI-generated speech (Microsoft neural voices through edge-tts), pre-rendered clips. Sound effects: synthesized in code.
 
 ## Roadmap
 

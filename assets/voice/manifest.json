@@ -1,0 +1,399 @@
+{
+ "welcome": {
+  "kind": "announcer",
+  "clips": [
+   "welcome_0.mp3"
+  ],
+  "texts": [
+   "Welcome... to DUELICIOUS!"
+  ]
+ },
+ "round1": {
+  "kind": "announcer",
+  "clips": [
+   "round1_0.mp3"
+  ],
+  "texts": [
+   "Round one!"
+  ]
+ },
+ "round2": {
+  "kind": "announcer",
+  "clips": [
+   "round2_0.mp3"
+  ],
+  "texts": [
+   "Round two!"
+  ]
+ },
+ "round3": {
+  "kind": "announcer",
+  "clips": [
+   "round3_0.mp3"
+  ],
+  "texts": [
+   "Round three!"
+  ]
+ },
+ "finalRound": {
+  "kind": "announcer",
+  "clips": [
+   "finalRound_0.mp3"
+  ],
+  "texts": [
+   "Final round!"
+  ]
+ },
+ "fight": {
+  "kind": "announcer",
+  "clips": [
+   "fight_0.mp3",
+   "fight_1.mp3"
+  ],
+  "texts": [
+   "Ready?... FIGHT!",
+   "FIGHT!!"
+  ]
+ },
+ "ko": {
+  "kind": "announcer",
+  "clips": [
+   "ko_0.mp3"
+  ],
+  "texts": [
+   "K. O.!"
+  ]
+ },
+ "time": {
+  "kind": "announcer",
+  "clips": [
+   "time_0.mp3"
+  ],
+  "texts": [
+   "Time!"
+  ]
+ },
+ "p1wins": {
+  "kind": "announcer",
+  "clips": [
+   "p1wins_0.mp3"
+  ],
+  "texts": [
+   "Player one wins!"
+  ]
+ },
+ "p2wins": {
+  "kind": "announcer",
+  "clips": [
+   "p2wins_0.mp3"
+  ],
+  "texts": [
+   "Player two wins!"
+  ]
+ },
+ "draw": {
+  "kind": "announcer",
+  "clips": [
+   "draw_0.mp3"
+  ],
+  "texts": [
+   "Draw!"
+  ]
+ },
+ "perfect": {
+  "kind": "announcer",
+  "clips": [
+   "perfect_0.mp3"
+  ],
+  "texts": [
+   "PERFECT!"
+  ]
+ },
+ "intro": {
+  "kind": "caster",
+  "clips": [
+   "intro_0.mp3",
+   "intro_1.mp3",
+   "intro_2.mp3"
+  ],
+  "texts": [
+   "Two fighters, one rooftop. Let's get delicious!",
+   "The crowd is on their feet! Phones up, swords ready!",
+   "Oh, this is going to be a good one!"
+  ]
+ },
+ "matchPoint": {
+  "kind": "caster",
+  "clips": [
+   "matchPoint_0.mp3",
+   "matchPoint_1.mp3"
+  ],
+  "texts": [
+   "One more round takes the whole match!",
+   "Match point! Can they close it out?"
+  ]
+ },
+ "allIn": {
+  "kind": "caster",
+  "clips": [
+   "allIn_0.mp3",
+   "allIn_1.mp3"
+  ],
+  "texts": [
+   "One round, winner takes all! I can barely breathe!",
+   "This is it! Everything comes down to this!"
+  ]
+ },
+ "firstBlood": {
+  "kind": "callout",
+  "clips": [
+   "firstBlood_0.mp3",
+   "firstBlood_1.mp3",
+   "firstBlood_2.mp3"
+  ],
+  "texts": [
+   "First blood!",
+   "And we have first blood!",
+   "There's the opening hit!"
+  ]
+ },
+ "hit": {
+  "kind": "callout",
+  "clips": [
+   "hit_0.mp3",
+   "hit_1.mp3",
+   "hit_2.mp3",
+   "hit_3.mp3",
+   "hit_4.mp3",
+   "hit_5.mp3"
+  ],
+  "texts": [
+   "Clean hit!",
+   "Right through the guard!",
+   "Ooh, that one stings!",
+   "Wrong guard!",
+   "Found the gap!",
+   "Nice read!"
+  ]
+ },
+ "combo3": {
+  "kind": "callout",
+  "clips": [
+   "combo3_0.mp3",
+   "combo3_1.mp3",
+   "combo3_2.mp3"
+  ],
+  "texts": [
+   "Three in a row! Somebody's on fire!",
+   "Combo! They are cooking now!",
+   "No answer for that!"
+  ]
+ },
+ "combo5": {
+  "kind": "callout",
+  "clips": [
+   "combo5_0.mp3",
+   "combo5_1.mp3"
+  ],
+  "texts": [
+   "This is a masterclass!",
+   "Unstoppable! Absolutely unstoppable!"
+  ]
+ },
+ "powerStart": {
+  "kind": "caster",
+  "clips": [
+   "powerStart_0.mp3",
+   "powerStart_1.mp3"
+  ],
+  "texts": [
+   "Here comes the power strike!",
+   "Here comes the big one!"
+  ]
+ },
+ "powerHit": {
+  "kind": "callout",
+  "clips": [
+   "powerHit_0.mp3",
+   "powerHit_1.mp3",
+   "powerHit_2.mp3"
+  ],
+  "texts": [
+   "DEVASTATING!",
+   "Oh my! What a blow!",
+   "That one shook the whole arena!"
+  ]
+ },
+ "block": {
+  "kind": "callout",
+  "clips": [
+   "block_0.mp3",
+   "block_1.mp3",
+   "block_2.mp3",
+   "block_3.mp3",
+   "block_4.mp3"
+  ],
+  "texts": [
+   "Blocked!",
+   "Denied!",
+   "Steel on steel!",
+   "Good guard!",
+   "Saw it coming!"
+  ]
+ },
+ "wall": {
+  "kind": "callout",
+  "clips": [
+   "wall_0.mp3",
+   "wall_1.mp3"
+  ],
+  "texts": [
+   "What a wall! Nothing gets through!",
+   "Rock solid defence!"
+  ]
+ },
+ "parry": {
+  "kind": "callout",
+  "clips": [
+   "parry_0.mp3",
+   "parry_1.mp3",
+   "parry_2.mp3",
+   "parry_3.mp3"
+  ],
+  "texts": [
+   "PARRY! Read it like a book!",
+   "What timing! Wide open now!",
+   "Perfect parry!",
+   "Turned it right around!"
+  ]
+ },
+ "danger": {
+  "kind": "caster",
+  "clips": [
+   "danger_0.mp3",
+   "danger_1.mp3",
+   "danger_2.mp3"
+  ],
+  "texts": [
+   "Danger zone!",
+   "Hanging by a thread!",
+   "In serious trouble now!"
+  ]
+ },
+ "bothLow": {
+  "kind": "caster",
+  "clips": [
+   "bothLow_0.mp3",
+   "bothLow_1.mp3"
+  ],
+  "texts": [
+   "One hit could end it... for either of them!",
+   "Anyone's game now!"
+  ]
+ },
+ "focusFull": {
+  "kind": "caster",
+  "clips": [
+   "focusFull_0.mp3",
+   "focusFull_1.mp3"
+  ],
+  "texts": [
+   "Focus is full! Power strike is ready!",
+   "Charged up! Watch out!"
+  ]
+ },
+ "tenSeconds": {
+  "kind": "caster",
+  "clips": [
+   "tenSeconds_0.mp3",
+   "tenSeconds_1.mp3"
+  ],
+  "texts": [
+   "Ten seconds left!",
+   "Ten seconds! Make it count!"
+  ]
+ },
+ "idle": {
+  "kind": "caster",
+  "clips": [
+   "idle_0.mp3",
+   "idle_1.mp3",
+   "idle_2.mp3",
+   "idle_3.mp3"
+  ],
+  "texts": [
+   "Both fighters circling... who blinks first?",
+   "The tension in here is unreal...",
+   "Somebody make a move!",
+   "Patience... waiting for the opening..."
+  ]
+ },
+ "koCall": {
+  "kind": "callout",
+  "clips": [
+   "koCall_0.mp3",
+   "koCall_1.mp3",
+   "koCall_2.mp3"
+  ],
+  "texts": [
+   "It's all over!",
+   "Lights out!",
+   "Down they go!"
+  ]
+ },
+ "closeWin": {
+  "kind": "caster",
+  "clips": [
+   "closeWin_0.mp3",
+   "closeWin_1.mp3"
+  ],
+  "texts": [
+   "By the skin of their teeth!",
+   "What a comeback!"
+  ]
+ },
+ "timeWin": {
+  "kind": "caster",
+  "clips": [
+   "timeWin_0.mp3",
+   "timeWin_1.mp3"
+  ],
+  "texts": [
+   "Saved by the clock!",
+   "Time runs out, and that's the round!"
+  ]
+ },
+ "drawCall": {
+  "kind": "caster",
+  "clips": [
+   "drawCall_0.mp3"
+  ],
+  "texts": [
+   "Neither one would give an inch!"
+  ]
+ },
+ "champion": {
+  "kind": "caster",
+  "clips": [
+   "champion_0.mp3",
+   "champion_1.mp3",
+   "champion_2.mp3"
+  ],
+  "texts": [
+   "What a performance! We have a Duelicious champion!",
+   "Delicious! Absolutely delicious!",
+   "Give it up for the champion! And the loser fought with honour!"
+  ]
+ },
+ "ready": {
+  "kind": "caster",
+  "clips": [
+   "ready_0.mp3",
+   "ready_1.mp3"
+  ],
+  "texts": [
+   "Locked in!",
+   "A challenger is ready!"
+  ]
+ }
+}
