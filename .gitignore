@@ -1,0 +1,6 @@
+node_modules/
+.env
+.DS_Store
+*.log
+# keep generated models out of git if they get large; commit only the demo set
+assets/*.tmp.glb

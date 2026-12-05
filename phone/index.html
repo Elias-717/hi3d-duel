@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+  <title>Hi3D Duel — Controller</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #111; color: #eee; text-align: center; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+    main { padding: 16px; }
+    button { font-size: 1.2rem; padding: 16px 24px; border: 0; border-radius: 12px; background: #4ade80; color: #111; margin: 6px; font-weight: 700; }
+    button:disabled { opacity: .35; }
+    #guard { font-size: 1rem; margin: 8px 0 16px; opacity: .85; }
+    #guard b { font-size: 2rem; display: block; }
+    .attacks { display: grid; gap: 10px; }
+    .attacks button { background: #f87171; padding: 22px; font-size: 1.4rem; }
+    #parryBtn { background: #60a5fa; width: 100%; padding: 20px; }
+    #powerBtn { background: #facc15; }
+    .bar { height: 10px; background: #333; border-radius: 5px; overflow: hidden; margin: 4px 0 12px; }
+    .bar > div { height: 100%; transition: width .2s; }
+    #hp > div { background: #ef4444; } #st > div { background: #facc15; } #fo > div { background: #60a5fa; }
+    #status { opacity: .8; min-height: 1.5em; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <p id="slotLabel"></p>
+    <button id="startBtn">Tap to start</button>
+    <section id="play" class="hidden">
+      <div class="bar" id="hp"><div style="width:100%"></div></div>
+      <div class="bar" id="st"><div style="width:100%"></div></div>
+      <div class="bar" id="fo"><div style="width:0%"></div></div>
+      <div id="guard">Your guard (tilt the phone)<b id="zone">MID</b></div>
+      <div class="attacks">
+        <button data-zone="high">ATTACK HIGH</button>
+        <button data-zone="mid">ATTACK MID</button>
+        <button data-zone="low">ATTACK LOW</button>
+      </div>
+      <p><button id="parryBtn">PARRY</button></p>
+      <button id="powerBtn" disabled>POWER STRIKE</button>
+    </section>
+    <p id="status"></p>
+  </main>
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="./phone.js"></script>
+</body>
+</html>

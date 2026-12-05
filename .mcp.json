@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "hi3d": {
+      "type": "http",
+      "url": "https://agent.hi3d.ai/mcp"
+    }
+  }
+}

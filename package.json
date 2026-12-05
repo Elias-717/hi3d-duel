@@ -1,0 +1,20 @@
+{
+  "name": "hi3d-duel",
+  "version": "0.1.0",
+  "description": "Phone-as-sword duel with Hi3D-generated fighters (ATOX x TAMAPUSC Malaysia AI Hackathon 2026, Hi3D Special Track)",
+  "main": "server/index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.7.5"
+  }
+}

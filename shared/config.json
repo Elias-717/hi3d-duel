@@ -1,0 +1,35 @@
+{
+  "_note": "Every tunable number lives here. Server and pages both load it. Tune during playtests.",
+  "guard": {
+    "highAboveDeg": 50,
+    "lowBelowDeg": -20
+  },
+  "combat": {
+    "maxHealth": 100,
+    "maxStamina": 100,
+    "strikeCost": 25,
+    "feintCost": 10,
+    "blockCost": 10,
+    "parryCost": 10,
+    "cleanDamage": 20,
+    "weakDamage": 8,
+    "impactDelayMs": 400,
+    "inputBufferMs": 100,
+    "attackCooldownMs": 700,
+    "parryWindowMs": 200,
+    "parryCooldownMs": 1000,
+    "parryStunMs": 800,
+    "recoveryMs": 500,
+    "guardBreakMs": 1500,
+    "focusPerParry": 34,
+    "powerStrikeMultiplier": 2
+  },
+  "regen": {
+    "idlePerSec": 15,
+    "guardingPerSec": 5
+  },
+  "match": {
+    "rounds": 3,
+    "roundSeconds": 60
+  }
+}
