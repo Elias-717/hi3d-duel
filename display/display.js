@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { unlockAudio, sfx, duckMusic } from './audio.js';
-import { commentary, enableCommentary } from './commentary.js';
+import { commentary, enableCommentary, setCommentaryMode } from './commentary.js';
 
 const socket = io();
 const $ = (s, el = document) => el.querySelector(s);
@@ -659,6 +659,7 @@ function onPhase(prev, phase) {
 // ====================================================================================
 socket.emit('display:create', (res) => {
   code = res.code; cfg = res.config; skins = res.skins; stages = res.stages;
+  setCommentaryMode(cfg.commentary || 'announcer');
   for (const s of SLOTS) {
     fighters[s] = makeFighter(s);
     fighters[s].trail = makeTrail(s === 'P1' ? 0xff7a50 : 0x5fd0ff);

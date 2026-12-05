@@ -36,6 +36,11 @@ if (synth) { chooseVoices(); synth.onvoiceschanged = chooseVoices; }
 
 export function enableCommentary() { enabled = Boolean(synth); chooseVoices(); }
 
+// shared/config.json -> "commentary": "off" | "announcer" | "full"
+//   announcer = only ceremony calls (round, fight, K.O., winner), no caster, no subtitles
+let mode = 'announcer';
+export function setCommentaryMode(m) { if (['off', 'announcer', 'full'].includes(m)) mode = m; }
+
 function subtitle(text, kind) {
   subtitleEl ||= document.getElementById('commentary');
   if (!subtitleEl) return;
@@ -48,13 +53,14 @@ function subtitle(text, kind) {
 
 // priority: 3 = ceremony (always interrupts), 2 = big moment (interrupts caster chatter), 1 = colour
 function say(text, { kind = 'caster', priority = 1, spike = 0 } = {}) {
+  if (mode === 'off' || (mode === 'announcer' && kind !== 'announcer')) return;
   hype = Math.min(1, hype + spike);
   const now = performance.now();
   if (speaking && synth?.speaking) {
     if (priority <= speaking.priority && priority < 3) return; // don't talk over something as important
   }
   if (priority === 1 && now - lastSpoke < 2600) return;     // let the fight breathe between colour lines
-  subtitle(text, kind);
+  if (mode === 'full') subtitle(text, kind);
   lastSpoke = now;
   if (!enabled) return;
   synth.cancel();

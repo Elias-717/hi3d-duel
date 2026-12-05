@@ -50,5 +50,6 @@
     "timeoutSec": 420,
     "headCutFrac": 0.6,
     "headHeightFrac": 0.42
-  }
+  },
+  "commentary": "announcer"
 }
