@@ -1,13 +1,18 @@
 # Assets
 
-Put the Hi3D models here. The display loads them automatically and falls back to placeholders if a file is missing.
+All generated with Hi3D through the Hi3D MCP in Claude Code. The display falls back to placeholders if a model is missing.
 
-| File | Made with Hi3D (via the Hi3D MCP in Claude Code) |
+| File | How it was made |
 |---|---|
-| `p1.glb` | Text to image (Nano-Banana 2: chibi duelist, red and gold armor, A-pose, white background) → Image to 3D (v3.0 Flash, textured, PBR) |
-| `p2.glb` | Same steps: chibi duelist, blue and silver armor, long ponytail |
-| `sword.glb` | Text to image (longsword, side view, white background) → Image to 3D (v3.0 Flash). Generated lying along X; `display.js` stands it upright |
+| `silat.glb`, `street.glb`, `brawler.glb`, `cyber.glb` | Realistic body skins. Text to image (Nano-Banana 2: full-body fighter, A-pose, white background) → Image to 3D (v3.0 Flash, textured, PBR). Hi3D "preview" GLB (meshopt-compressed) |
+| `p1.glb`, `p2.glb` | Chibi knight skins (Crimson Knight, Azure Blade). Same pipeline |
+| `sword.glb` | Text to image (longsword, side view) → Image to 3D (v3.0 Flash). Generated lying along X; `display.js` stands it upright |
+| `*.png` next to a model | The concept image, used as the skin thumbnail on phones |
+| `stages/*.png` | 9 stage backdrops: text to image (Nano-Banana 2, 16:9) |
+| `music.mp3` (optional) | Not included. Add a track you have the rights to |
 
-Cost: 3 × 4 points (images) + 3 × 15 points (3D) = 57 Hi3D points.
+Scanned player heads are generated at runtime by the Hi3D Open Platform (Portrait model) and saved in `generated/` (gitignored).
 
-Disclosure: these models are AI-generated with Hi3D.
+Approximate Hi3D cost of the bundled assets: 17 images × 4 points + 7 models × 15 points ≈ 173 points.
+
+Disclosure: these assets are AI-generated with Hi3D.

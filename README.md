@@ -1,26 +1,39 @@
-# Hi3D Duel
+# Tilt Duel
 
-Two players take a selfie, Hi3D turns them into chibi fighters, and they duel on a laptop screen using their own phones as swords. Players win by reading and blocking, not by waving faster.
+**Your face. Your fighter. Your phone is the sword.**
+
+Two players scan a QR code, upload a face photo, pick a body and a stage, then duel on the laptop screen by physically swinging their phones. Hi3D turns each face into a 3D head and puts it on the chosen fighter, so you fight *as yourself*. Players win by reading the opponent's wind-up and guarding the right height, not by waving faster.
 
 Built for the **ATOX × TAMAPUSC Malaysia AI Hackathon 2026**, Hi3D Special Track (Imagine Beyond 3D).
 
-## How it works
+## The player journey
 
-- **Laptop (`/display`)**: Three.js arena with two fighters, health/stamina/focus bars, and a QR code per player.
-- **Phones (`/phone`)**: scan the QR, tap to allow motion sensors, do 3 calibration swings, then fight.
-- **Server (`/server`)**: Node.js + Socket.IO. Holds the rooms and decides every hit with server time and a fixed input delay.
-- **Tuning (`/shared/config.json`)**: every number (angles, thresholds, damage, stamina, timings) in one file.
+1. **Join**: scan your QR code on the laptop and tap *Start* (allows motion sensors).
+2. **Name**: type your fighter name; it appears in the HUD and the announcer says it.
+3. **Fighter**: choose a body skin (4 realistic fighters + 2 chibi knights, all Hi3D-generated) and upload a face photo. Hi3D's Portrait model sculpts it into a 3D head that replaces the skin's head.
+4. **Stage**: choose one of 9 Hi3D-generated stages (or Random). The laptop previews it live.
+5. **Ready**: practise swings and parries with a live meter; tune sensitivity.
+6. **VS → Round 1 → Fight!** Best of 3 rounds, 60 seconds each.
+7. **Results**: winner screen with swings, hits, blocks, parries, damage and match time. Ready again for a rematch.
 
-### Controls (Tilt Duel)
+## Controls
 
 | Action | How |
 |---|---|
 | Guard high / mid / low | Tilt the phone up / level / down |
-| Attack | Tap ATTACK HIGH / MID / LOW. Your fighter visibly winds up at that height before the hit lands |
-| Parry | Tap PARRY just before the hit lands, with the matching guard. Costs stamina, has a cooldown |
-| Power Strike | Unlocks when Focus is full (3 parries): double damage, cannot be blocked or parried |
+| Strike | **Swing** the phone. You attack at your current guard height; your fighter visibly winds up first |
+| Parry | Quick **wrist twist** just before the hit lands, at the matching height. Stuns the attacker, builds Focus |
+| Power Strike | When Focus is full, your next swing is a Power Strike: double damage, cannot be blocked or parried |
+| Backup | *Tap mode* on the phone shows HIGH / MID / LOW / PARRY buttons |
 
-Skill, not speed: the defender reads the wind-up and tilts to the matching guard in time. Stamina and cooldowns stop button spam.
+Stamina, cooldowns and a server-side input buffer stop spam. The server decides every hit with server time.
+
+## How it works
+
+- **Laptop (`/display`)**: Three.js arena. Hi3D fighters animated procedurally (guard stances, zone-specific slashes, hit/block/parry reactions, KO), slash trails, sparks, hit-stop, camera shake, synthesized sound effects and a browser-speech announcer. Fighting-game HUD (original design).
+- **Phones (`/phone`)**: select flow + motion controller (DeviceMotion/DeviceOrientation) with haptics.
+- **Server (`/server`)**: Node.js + Socket.IO. Rooms, match flow, combat rules (`combat.js`), Hi3D Open Platform client for the face scan (`hi3d.js`).
+- **Tuning (`/shared/config.json`)**: every number: tilt angles, swing/twist thresholds, damage, stamina, timings, round length, face-scan settings.
 
 ## Run it
 
@@ -30,35 +43,34 @@ cp .env.example .env
 npm run dev
 ```
 
-Open `http://localhost:3000` on the laptop.
-
-**Phones need HTTPS** for motion sensors. Expose the server with a tunnel and put the URL in `.env` as `PUBLIC_URL`, then restart:
+**Phones need HTTPS** for motion sensors. Start a tunnel and put its URL in `.env` as `PUBLIC_URL`, then restart the server:
 
 ```bash
-npx cloudflared tunnel --url http://localhost:3000
-# or: ngrok http 3000
+cloudflared tunnel --url http://localhost:3000
 ```
 
-Open the laptop page through the same HTTPS URL so the QR codes point to it.
+Open the laptop page at `http://localhost:3000` (fast local model loading). The QR codes use `PUBLIC_URL`, so phones go through the tunnel. Click the laptop page once to enable sound. For the demo use your own hotspot, not venue Wi-Fi.
 
-For the demo, run everything on your own hotspot or router, not the venue Wi-Fi.
+**Face scan (optional):** create keys at <https://platform.hi3d.ai/console/apiKey> and set `HI3D_ACCESS_KEY` / `HI3D_SECRET_KEY` in `.env`. Without keys the game runs normally and players fight with the body skins.
 
-## Hi3D models
+**Soundtrack (optional):** put a track you have the rights to at `assets/music.mp3`; it loops automatically.
 
-See [`assets/README.md`](assets/README.md). Without models, placeholder fighters and a placeholder sword are used.
+## Hi3D usage
+
+See [`assets/README.md`](assets/README.md). All fighters, the sword and all 9 stage backdrops were generated with Hi3D (text-to-image → image-to-3D) through the Hi3D MCP in Claude Code. The live face scan uses the Hi3D Open Platform Portrait image-to-3D API.
+
+## AI disclosure
+
+- 3D models and stage images: generated with Hi3D.
+- Code: written with AI assistance (Claude Code, Claude Opus).
+- Announcer: the browser's built-in speech synthesis. Sound effects: synthesized in code.
 
 ## Roadmap
 
-- [x] Rooms, QR join, tilt guard, tap attacks, parry, stamina, focus, power strike
-- [x] Claude Code guide (`CLAUDE.md`) and Hi3D MCP config (`.mcp.json`)
-- [ ] Load real Hi3D fighters and sword (`assets/`)
-- [ ] Rounds and match timer UI
-- [ ] Live selfie → Hi3D (Flash → Character split → Retopology) via API
-- [ ] Swing-gesture attacks (replaced by tap attacks for reliability)
-- [ ] Laptop-webcam crouch dodge (MediaPipe Pose)
-- [ ] Measured results: swings and active minutes per match, fun rating
-
-## AI tools and disclosure
-
-- Fighters and swords are generated with Hi3D.
-- Parts of the code were written with AI assistance (Claude).
+- [x] Rooms, QR join, tilt guard, parry, stamina, focus, power strike
+- [x] Hi3D fighters, sword and 9 stages
+- [x] Swing-gesture attacks, wrist-twist parry, practice meter
+- [x] Full match flow: select screens, VS, rounds, timer, results, rematch
+- [x] Live face → Hi3D Portrait head on the chosen body
+- [ ] Laptop-webcam dodge (MediaPipe Pose)
+- [ ] Measured results from playtests: swings and active minutes per match, fun rating (1–5)

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { unlockAudio, sfx, announce, duckMusic } from './audio.js';
 
 const socket = io();
@@ -81,6 +82,7 @@ const shadowTex = blobShadowTexture();
 // Models: Hi3D GLBs, cloned per fighter so materials (flash, clipping) are independent
 // ====================================================================================
 const loader = new GLTFLoader();
+loader.setMeshoptDecoder(MeshoptDecoder); // Hi3D "preview" GLBs are meshopt-compressed (3-4x smaller)
 const glbCache = new Map();
 function loadGLB(url) {
   if (!glbCache.has(url)) glbCache.set(url, loader.loadAsync(url).then((g) => g.scene));

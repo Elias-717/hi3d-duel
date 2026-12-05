@@ -100,9 +100,13 @@ Check which tools the server actually exposes before planning around them. Gener
 
 ## Status / next steps
 
-- [x] Rooms, QR join, tilt guard, tap attacks, parry, stamina, focus, power strike, block/hit/parry rules
-- [ ] Real Hi3D models in `assets/`
-- [ ] Test on two real phones over HTTPS; tune `shared/config.json`
-- [ ] Round/match UI polish (round counter, winner screen)
+- [x] Rooms, QR join, tilt guard, parry, stamina, focus, power strike, block/hit/parry rules
+- [x] Hi3D models in `assets/` (6 skins, sword, 9 stages); compressed "preview" GLBs need `MeshoptDecoder`
+- [x] Match flow: lobby (name → fighter + face → stage → ready) → countdown/VS → fight → roundEnd → matchEnd; `room` event carries the whole state
+- [x] Swing = strike, wrist twist = parry (`shared/config.json` → `motion`), tap mode as backup
+- [x] Face photo → Hi3D Open Platform Portrait head (`server/hi3d.js`, needs `HI3D_ACCESS_KEY`/`HI3D_SECRET_KEY`), worn on the skin via a clipping plane (`headCut`/`headHeight` per skin in `server/index.js`)
+- [ ] Test on two real phones over HTTPS; tune `motion` thresholds and per-skin head fit
 - [ ] Measured results for the pitch: swings and active minutes per match, fun rating (1–5)
-- [ ] Optional: webcam crouch dodge (MediaPipe Pose) — only if everything above works
+- [ ] Optional: webcam dodge (MediaPipe Pose) — only if everything above works
+
+Extra socket events added for the flow: `phone:name`, `phone:skin`, `phone:stage`, `phone:step`, `phone:ready`, `rematch`, `room` (server → all), `room:closed`. Face upload: `POST /api/selfie?room=&slot=` with a JPEG body.

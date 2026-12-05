@@ -28,12 +28,17 @@ const SKIN_DEFS = [
   { id: 'red', name: 'Crimson Knight', file: 'p1', headCut: 0.6, headHeight: 0.42 },
   { id: 'blue', name: 'Azure Blade', file: 'p2', headCut: 0.6, headHeight: 0.42 },
 ];
-// Only offer skins whose model is actually in assets/ (generation may still be pending)
-const SKINS = SKIN_DEFS
-  .filter((s) => existsSync(path.join(root, 'assets', `${s.file}.glb`)))
-  .map(({ file, ...s }) => ({ ...s, model: `/assets/${file}.glb`, thumb: `/assets/${file}.png` }));
+// Only offer skins whose model is actually in assets/ (checked live, so new models appear without a restart)
+let SKINS = [];
+function refreshSkins() {
+  SKINS = SKIN_DEFS
+    .filter((s) => existsSync(path.join(root, 'assets', `${s.file}.glb`)))
+    .map(({ file, ...s }) => ({ ...s, model: `/assets/${file}.glb`, thumb: `/assets/${file}.png` }));
+  return SKINS;
+}
+refreshSkins();
 const pickSkin = (...ids) => ids.find((id) => SKINS.some((s) => s.id === id)) || SKINS[0]?.id;
-const DEFAULT_SKIN = { P1: pickSkin('silat', 'red'), P2: pickSkin('street', 'blue') };
+const defaultSkin = (slot) => (slot === 'P1' ? pickSkin('silat', 'red') : pickSkin('street', 'blue'));
 
 // Stages: backgrounds generated with Hi3D text-to-image (assets/stages/<id>.png)
 const STAGES = [
@@ -202,12 +207,13 @@ app.post('/api/selfie', express.raw({ type: 'image/*', limit: '15mb' }), (req, r
 io.on('connection', (socket) => {
   // Laptop display creates a room
   socket.on('display:create', (ack) => {
+    refreshSkins();
     const code = newCode();
     const r = {
       code, displayId: socket.id, players: {}, sockets: {}, timers: new Set(),
       phase: 'lobby', round: 0, score: { P1: 0, P2: 0 }, winner: null, stats: newStats(),
       stage: STAGES[0].id, stagePick: STAGES[0].id,
-      slots: Object.fromEntries(SLOTS.map((s) => [s, { name: null, skin: DEFAULT_SKIN[s], head: null, gen: null, ready: false, step: 'join' }])),
+      slots: Object.fromEntries(SLOTS.map((s) => [s, { name: null, skin: defaultSkin(s), head: null, gen: null, ready: false, step: 'join' }])),
     };
     rooms.set(code, r);
     socket.join(code);
