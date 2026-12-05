@@ -41,9 +41,10 @@ const pickSkin = (...ids) => ids.find((id) => SKINS.some((s) => s.id === id)) ||
 const defaultSkin = (slot) => (slot === 'P1' ? pickSkin('silat', 'red') : pickSkin('street', 'blue'));
 
 // Stages: backgrounds generated with Hi3D text-to-image (assets/stages/<id>.png)
+// The first stage is the default.
 const STAGES = [
-  { id: 'palace', name: 'Sunset Palace' },
   { id: 'rooftop', name: 'KL Skyline Rooftop' },
+  { id: 'palace', name: 'Sunset Palace' },
   { id: 'falls', name: 'Rainforest Falls' },
   { id: 'harbour', name: 'Straits Harbour' },
   { id: 'market', name: 'Night Market' },
