@@ -1,4 +1,4 @@
-// Tilt Duel controller.
+// Duelicious controller.
 // Guard  = tilt the phone (up = high, level = mid, down = low).
 // Strike = swing the phone (attacks at your current guard height).
 // Parry  = quick wrist twist just before the opponent's hit lands.
@@ -24,7 +24,7 @@ let sens = 1;
 try { sens = Number(localStorage.getItem('tiltduel.sens')) || 1; } catch { /* private mode */ }
 
 if (slot) document.body.classList.add(slot);
-$('slotLabel').textContent = slot ? (slot === 'P1' ? 'PLAYER 1' : 'PLAYER 2') : 'TILT DUEL';
+$('slotLabel').textContent = slot ? (slot === 'P1' ? 'PLAYER 1' : 'PLAYER 2') : 'DUELICIOUS';
 if (!room || !slot) $('status').textContent = 'Scan the QR code on the laptop to join.';
 
 const vibrate = (p) => { try { navigator.vibrate?.(p); } catch { /* unsupported */ } };

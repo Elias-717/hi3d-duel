@@ -1,6 +1,6 @@
-# Tilt Duel
+# Duelicious
 
-**Your face. Your fighter. Your phone is the sword.**
+**Duel + delicious. Your face. Your fighter. Your phone is the sword.**
 
 Two players scan a QR code, upload a face photo, pick a body and a stage, then duel on the laptop screen by physically swinging their phones. Hi3D turns each face into a 3D head and puts it on the chosen fighter, so you fight *as yourself*. Players win by reading the opponent's wind-up and guarding the right height, not by waving faster.
 
@@ -10,7 +10,7 @@ Built for the **ATOX × TAMAPUSC Malaysia AI Hackathon 2026**, Hi3D Special Trac
 
 1. **Join**: scan your QR code on the laptop and tap *Start* (allows motion sensors).
 2. **Name**: type your fighter name; it appears in the HUD and the announcer says it.
-3. **Fighter**: choose a body skin (4 realistic fighters + 2 chibi knights, all Hi3D-generated) and upload a face photo. Hi3D's Portrait model sculpts it into a 3D head that replaces the skin's head.
+3. **Fighter**: choose a fighter (realistic Hi3D-generated bodies, including two built from real team members' full-body photos) and optionally upload a face photo. Hi3D's Portrait model sculpts it into a 3D head that replaces the skin's head.
 4. **Stage**: choose one of 9 Hi3D-generated stages (or Random). The laptop previews it live.
 5. **Ready**: practise swings and parries with a live meter; tune sensitivity.
 6. **VS → Round 1 → Fight!** Best of 3 rounds, 60 seconds each.
@@ -30,7 +30,8 @@ Stamina, cooldowns and a server-side input buffer stop spam. The server decides 
 
 ## How it works
 
-- **Laptop (`/display`)**: Three.js arena. Hi3D fighters animated procedurally (guard stances, zone-specific slashes, hit/block/parry reactions, KO), slash trails, sparks, hit-stop, camera shake, synthesized sound effects and a browser-speech announcer. Fighting-game HUD (original design).
+- **Laptop (`/display`)**: Three.js arena. Hi3D fighters are split into body parts (Hi3D character split) and animated per limb: spring-driven stances with follow-through, footwork and stepping, zone-specific slashes, hit/block/parry recoil, KO. Only fighters that have a limb split are offered, so nobody fights as a stiff statue. Slash trails, sparks, hit-stop, camera shake, synthesized sound effects. Fighting-game HUD (original design).
+- **Live commentary (`display/commentary.js`)**: free, using the browser's built-in speech engine (no API key). A ring announcer for ceremony plus an excited caster whose pitch and pace rise with the match's hype: first blood, combos, parries, power strikes, comebacks, low health, the last 10 seconds, perfect rounds. Lines also appear as subtitles. Microsoft Edge's free "Natural" voices sound best.
 - **Phones (`/phone`)**: select flow + motion controller (DeviceMotion/DeviceOrientation) with haptics.
 - **Server (`/server`)**: Node.js + Socket.IO. Rooms, match flow, combat rules (`combat.js`), Hi3D Open Platform client for the face scan (`hi3d.js`).
 - **Tuning (`/shared/config.json`)**: every number: tilt angles, swing/twist thresholds, damage, stamina, timings, round length, face-scan settings.

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>Tilt Duel — Arena</title>
+  <title>Duelicious — Arena</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Teko:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -89,6 +89,15 @@
     #lobby { grid-template-rows: auto 1fr auto auto; }
     #stageTag { text-align: center; margin: 14px 0 10px; letter-spacing: .3em; font-size: 14px; }
     #stageTag b { font-family: 'Teko'; font-size: 34px; letter-spacing: .06em; color: var(--gold); margin-left: 10px; font-style: italic; }
+    #title .ici { color: #ff7a3d; -webkit-text-fill-color: #ff7a3d; }
+    #commentary { position: fixed; left: 50%; bottom: 64px; transform: translate(-50%, 12px); max-width: min(880px, 86vw); display: flex; gap: 12px; align-items: baseline;
+      padding: 10px 18px; background: linear-gradient(90deg, rgba(10,8,14,.88), rgba(30,14,20,.88)); border-left: 4px solid #ffcf4a; clip-path: polygon(0 0, 100% 0, 98% 100%, 0 100%);
+      font-family: 'Chakra Petch', sans-serif; font-size: 20px; color: #fff; opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; z-index: 30; }
+    #commentary.show { opacity: 1; transform: translate(-50%, 0); }
+    #commentary .who { font-family: 'Teko', sans-serif; font-size: 18px; letter-spacing: .2em; color: #ffcf4a; white-space: nowrap; }
+    #commentary.announcer { border-left-color: #ff5a3d; } #commentary.announcer .who { color: #ff7a5a; }
+    #commentary.announcer .line { font-family: 'Teko', sans-serif; font-size: 30px; letter-spacing: .08em; text-transform: uppercase; }
+    #commentary.hot { box-shadow: 0 0 24px rgba(255,120,40,.45); } #commentary.hot .line { color: #ffe3a3; }
     #footer { position: fixed; bottom: 12px; left: 24px; right: 24px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; font-size: 14px; letter-spacing: .25em; text-shadow: 0 2px 6px #000; }
     #footer .p1, #footer .p2 { font-family: 'Teko'; font-size: 30px; letter-spacing: .08em; color: var(--accent); }
     #mode { opacity: .85; }
@@ -145,7 +154,7 @@
   </div>
 
   <div id="lobby">
-    <div id="title"><div class="big">Tilt Duel</div><div class="tagline">YOUR FACE · YOUR FIGHTER · YOUR PHONE IS THE SWORD</div></div>
+    <div id="title"><div class="big">DUEL<span class="ici">ICIOUS</span></div><div class="tagline">YOUR FACE · YOUR FIGHTER · YOUR PHONE IS THE SWORD</div></div>
     <div id="cards">
       <div class="card p1" id="cardP1"></div>
       <div class="card p2" id="cardP2"></div>
@@ -157,6 +166,7 @@
       <span><b>TWIST</b>to parry just before impact</span>
     </div>
   </div>
+  <div id="commentary"></div>
   <div id="sound">CLICK ANYWHERE TO ENABLE SOUND</div>
 
   <div id="footer" class="hidden"><span id="winsP1" class="p1"></span><span id="mode"></span><span id="winsP2" class="p2"></span></div>

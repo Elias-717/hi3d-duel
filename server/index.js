@@ -21,6 +21,8 @@ mkdirSync(GEN_DIR, { recursive: true });
 // headCut: the skin is hidden above this fraction of its height when a scanned face is worn.
 // headHeight: the scanned head's height as a fraction of the fighter's height.
 const SKIN_DEFS = [
+  { id: 'elias', name: 'Elias', file: 'elias', headCut: 0.855, headHeight: 0.19 },
+  { id: 'josta', name: 'Josta', file: 'josta', headCut: 0.855, headHeight: 0.19 },
   { id: 'silat', name: 'Pendekar', file: 'silat', headCut: 0.855, headHeight: 0.19 },
   { id: 'street', name: 'Street Ace', file: 'street', headCut: 0.855, headHeight: 0.19 },
   { id: 'brawler', name: 'Brawler', file: 'brawler', headCut: 0.855, headHeight: 0.19 },
@@ -28,17 +30,20 @@ const SKIN_DEFS = [
   { id: 'red', name: 'Crimson Knight', file: 'p1', headCut: 0.6, headHeight: 0.42 },
   { id: 'blue', name: 'Azure Blade', file: 'p2', headCut: 0.6, headHeight: 0.42 },
 ];
-// Only offer skins whose model is actually in assets/ (checked live, so new models appear without a restart)
+// Only offer fighters that can actually move: <file>_rig.glb is the Hi3D character split
+// (Head/Torso/arms/legs as separate parts) that the display animates per limb.
+// Unsplit single-mesh models look stiff, so they are left out of the pick (checked live, no restart needed).
 let SKINS = [];
 function refreshSkins() {
+  const has = (f) => existsSync(path.join(root, 'assets', f));
   SKINS = SKIN_DEFS
-    .filter((s) => existsSync(path.join(root, 'assets', `${s.file}.glb`)))
-    .map(({ file, ...s }) => ({ ...s, model: `/assets/${file}.glb`, thumb: `/assets/${file}.png` }));
+    .filter((s) => has(`${s.file}_rig.glb`))
+    .map(({ file, ...s }) => ({ ...s, model: `/assets/${file}_rig.glb`, thumb: `/assets/${file}.png` }));
   return SKINS;
 }
 refreshSkins();
 const pickSkin = (...ids) => ids.find((id) => SKINS.some((s) => s.id === id)) || SKINS[0]?.id;
-const defaultSkin = (slot) => (slot === 'P1' ? pickSkin('silat', 'red') : pickSkin('street', 'blue'));
+const defaultSkin = (slot) => (slot === 'P1' ? pickSkin('elias', 'silat', 'street') : pickSkin('josta', 'street', 'brawler'));
 
 // Stages: backgrounds generated with Hi3D text-to-image (assets/stages/<id>.png)
 // The first stage is the default.

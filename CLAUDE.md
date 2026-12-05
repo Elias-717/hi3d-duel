@@ -4,7 +4,7 @@ Guide for Claude Code (or any coding agent) working in this repo.
 
 ## What this is
 
-**Tilt Duel**: a two-player duel for the ATOX × TAMAPUSC Malaysia AI Hackathon 2026, Hi3D Special Track ("Imagine Beyond 3D": games, digital art, interactive experiences, product design, creative storytelling).
+**Duelicious**: a two-player duel for the ATOX × TAMAPUSC Malaysia AI Hackathon 2026, Hi3D Special Track ("Imagine Beyond 3D": games, digital art, interactive experiences, product design, creative storytelling).
 
 - The **laptop** shows the arena (Three.js) and a QR code per player.
 - Each **phone** is a controller: **tilt to guard** (high / mid / low), **tap to attack** (HIGH / MID / LOW), **tap PARRY** just before a hit lands.
@@ -105,6 +105,8 @@ Check which tools the server actually exposes before planning around them. Gener
 - [x] Match flow: lobby (name → fighter + face → stage → ready) → countdown/VS → fight → roundEnd → matchEnd; `room` event carries the whole state
 - [x] Swing = strike, wrist twist = parry (`shared/config.json` → `motion`), tap mode as backup
 - [x] Face photo → Hi3D Open Platform Portrait head (`server/hi3d.js`, needs `HI3D_ACCESS_KEY`/`HI3D_SECRET_KEY`), worn on the skin via a clipping plane (`headCut`/`headHeight` per skin in `server/index.js`)
+- [x] Renamed to Duelicious; live emotional commentary (`display/commentary.js`, browser speech, subtitles)
+- [x] Only limb-split fighters (`assets/<file>_rig.glb`) are offered; spring/footwork animation in `display.js` (`spring`, `kick`, `animateRig`). Defaults: Elias (P1), Josta (P2) once their rigs exist
 - [ ] Test on two real phones over HTTPS; tune `motion` thresholds and per-skin head fit
 - [ ] Measured results for the pitch: swings and active minutes per match, fun rating (1–5)
 - [ ] Optional: webcam dodge (MediaPipe Pose) — only if everything above works

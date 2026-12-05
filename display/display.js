@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { unlockAudio, sfx, announce, duckMusic } from './audio.js';
+import { unlockAudio, sfx, duckMusic } from './audio.js';
+import { commentary, enableCommentary } from './commentary.js';
 
 const socket = io();
 const $ = (s, el = document) => el.querySelector(s);
@@ -13,7 +14,7 @@ let room = null;
 let code = null;
 
 // Audio needs one user gesture on the laptop
-const unlock = () => { unlockAudio(); $('#sound').classList.add('hidden'); };
+const unlock = () => { unlockAudio(); enableCommentary(); $('#sound').classList.add('hidden'); };
 addEventListener('pointerdown', unlock, { once: true });
 addEventListener('keydown', unlock, { once: true });
 
@@ -182,6 +183,23 @@ function play(f, p, ms, speed) { f.action = { pose: p, until: performance.now() 
 
 function damp(a, b, speed, dt) { return a + (b - a) * (1 - Math.exp(-speed * dt)); }
 
+// Body and hand keys use an under-damped spring: moves overshoot a little and settle (follow-through),
+// and hit reactions can be added as velocity impulses. Sword angles stay on damp() for clean zone reads.
+const SPRING_KEYS = new Set(['hx', 'hy', 'hz', 'lean', 'twist', 'crouch', 'lunge', 'sway']);
+function spring(f, k, target, speed, dt) {
+  f.vel ||= {};
+  const w = speed * 0.85; const zeta = 0.6;
+  const n = Math.max(1, Math.ceil((dt * w) / 0.2)); const h = dt / n;
+  let x = f.cur[k]; let v = f.vel[k] || 0;
+  for (let i = 0; i < n; i++) { v += (w * w * (target - x) - 2 * zeta * w * v) * h; x += v * h; }
+  f.cur[k] = x; f.vel[k] = v;
+}
+function kick(f, impulses, knock = 0) {
+  f.vel ||= {};
+  for (const [k, v] of Object.entries(impulses)) f.vel[k] = (f.vel[k] || 0) + v;
+  f.knock = Math.max(f.knock || 0, knock);
+}
+
 function animateFighter(f, t, dt) {
   const now = performance.now();
   if (f.action && now > f.action.until) f.action = null;
@@ -191,8 +209,23 @@ function animateFighter(f, t, dt) {
     const d = target.pitch - f.cur.pitch;
     if (Math.abs(d) > Math.PI) f.cur.pitch += Math.sign(d) * Math.PI * 2;
   }
-  for (const k of KEYS) f.cur[k] = damp(f.cur[k], target[k], speed, dt);
+  for (const k of KEYS) {
+    if (SPRING_KEYS.has(k)) spring(f, k, target[k], speed, dt);
+    else f.cur[k] = damp(f.cur[k], target[k], speed, dt);
+  }
   const c = f.cur;
+
+  // Footwork: in a fight, fighters bounce in stance and step in/out instead of standing still.
+  const fighting = room && room.phase === 'fight' && !f.ko;
+  f.moveAmp = damp(f.moveAmp || 0, fighting ? 1 : 0, 2.5, dt);
+  const drift = (Math.sin(t * 0.55 + f.phase) * 0.13 + Math.sin(t * 1.35 + f.phase * 2) * 0.05) * f.moveAmp;
+  const vx = dt > 0 ? (drift - (f.drift ?? drift)) / dt : 0; f.drift = drift;
+  f.knock = damp(f.knock || 0, 0, 3.2, dt);
+  f.root.position.x = f.baseX + f.facing * (drift - f.knock);
+  const moving = Math.min(1, Math.abs(vx) * 5 + f.knock * 3);
+  f.stride = (f.stride || 0) + dt * (4 + Math.abs(vx) * 30) * (moving > 0.05 ? 1 : 0);
+  f.legSwing = Math.sin(f.stride) * 0.32 * moving;
+  const bounce = fighting ? (0.5 - 0.5 * Math.cos(t * Math.PI * 3.4 + f.phase)) * 0.028 * f.moveAmp : 0;
 
   // Idle life: breathing, footwork, weight shift. Stagger wobble while stunned.
   const breathe = Math.sin(t * 2.4 + f.phase);
@@ -200,11 +233,16 @@ function animateFighter(f, t, dt) {
   const stun = now < f.stunUntil ? Math.sin(t * 16) * 0.12 : 0;
   const hop = f.win ? Math.abs(Math.sin(t * 5)) * 0.12 : 0;
   const crouch = c.crouch;
-  f.body.position.set(0, hop, c.lunge + alive * 0.04 * Math.sin(t * 0.9 + f.phase));
-  f.body.rotation.set(c.lean, c.twist + alive * 0.05 * Math.sin(t * 0.7 + f.phase), c.sway + stun + alive * 0.025 * Math.sin(t * 1.1 + f.phase));
-  f.model.scale.set(1 + crouch * 0.15, (1 - crouch * 0.5) * (1 + alive * 0.01 * breathe), 1 + crouch * 0.15);
+  const rigged = Boolean(f.rig);
+  // With a limb rig the waist/legs carry most of the motion, so the whole body moves less
+  const bodyK = rigged && !f.ko ? 0.35 : 1;
+  f.body.position.set(0, hop + bounce, c.lunge * (rigged ? 0.6 : 1) + alive * 0.04 * Math.sin(t * 0.9 + f.phase));
+  f.body.rotation.set(c.lean * bodyK, c.twist * bodyK + alive * 0.05 * Math.sin(t * 0.7 + f.phase), c.sway * bodyK + stun + alive * 0.025 * Math.sin(t * 1.1 + f.phase));
+  if (rigged) f.model.scale.set(1, 1 + alive * 0.008 * breathe, 1);
+  else f.model.scale.set(1 + crouch * 0.15, (1 - crouch * 0.5) * (1 + alive * 0.01 * breathe), 1 + crouch * 0.15);
   f.swordPivot.position.set(c.hx, c.hy * (1 - crouch * 0.5) + alive * 0.02 * breathe, c.hz);
   f.swordPivot.rotation.set(c.pitch, c.yaw, c.roll);
+  if (rigged) animateRig(f, c, dt);
 
   // Face-only fighter: hide the skin's own head above cutY (plane follows the body's lean)
   if (f.hasHead) {
@@ -234,23 +272,30 @@ async function setFighterModel(f, skinId, headUrl) {
 
   fitHeight(bodyObj, H);
   f.model.clear();
-  f.model.add(bodyObj);
+  f.rig = buildRig(bodyObj); // Hi3D character split -> per-limb animation
+  f.model.add(f.rig ? f.rig.root : bodyObj);
   f.mats = [];
-  f.hasHead = Boolean(headObj);
+  f.hasHead = Boolean(headObj) && !f.rig; // rigged bodies swap the Head part instead of clipping
   f.cutY = (skin?.headCut ?? cfg.selfie.headCutFrac) * H;
-  bodyObj.traverse((m) => {
+  (f.rig ? f.rig.root : bodyObj).traverse((m) => {
     if (!m.isMesh) return;
     for (const mat of [].concat(m.material)) {
       mat.userData.e0 = mat.emissive ? mat.emissive.clone() : null;
-      if (headObj) { mat.clippingPlanes = [f.clipPlane]; mat.clipShadows = true; }
+      if (f.hasHead) { mat.clippingPlanes = [f.clipPlane]; mat.clipShadows = true; }
       f.mats.push(mat);
     }
   });
   if (headObj) {
     fitHeight(headObj, (skin?.headHeight ?? cfg.selfie.headHeightFrac) * H);
-    headObj.position.y += f.cutY - 0.04; // sit on the neck with a little overlap
     headObj.traverse((m) => { if (m.isMesh) for (const mat of [].concat(m.material)) { mat.userData.e0 = mat.emissive?.clone(); f.mats.push(mat); } });
-    f.model.add(headObj);
+    if (f.rig) {
+      f.rig.head.visible = false;      // hide the skin's own head part
+      headObj.position.y -= 0.03;      // fitHeight put its base at y=0 = the neck joint
+      f.rig.neck.add(headObj);         // the scanned head now moves with the neck
+    } else {
+      headObj.position.y += f.cutY - 0.04; // sit on the neck with a little overlap
+      f.model.add(headObj);
+    }
   }
   sfx.select();
 }
@@ -262,6 +307,87 @@ async function setSword(f) {
   fitHeight(s, SWORD_LEN);
   f.swordHolder.clear();
   f.swordHolder.add(s);
+}
+
+// ====================================================================================
+// Limb rig for Hi3D character splits (parts named Head/Torso/LeftArm/RightArm/LeftLeg/RightLeg).
+// Each part is re-parented under a pivot at its joint; no skeleton or skinning needed.
+// ====================================================================================
+const RIG_PARTS = ['Head', 'Torso', 'LeftArm', 'RightArm', 'LeftLeg', 'RightLeg'];
+function buildRig(obj) {
+  const parts = {};
+  obj.traverse((o) => { if (o.isMesh && RIG_PARTS.includes(o.name)) parts[o.name] = o; });
+  if (RIG_PARTS.some((n) => !parts[n])) return null;
+  obj.updateMatrixWorld(true);
+  const B = Object.fromEntries(RIG_PARTS.map((n) => [n, new THREE.Box3().setFromObject(parts[n])]));
+  const ctr = (b) => b.getCenter(new THREE.Vector3());
+  const size = (b) => b.getSize(new THREE.Vector3());
+  const root = new THREE.Group();
+  const pivotAt = (p, parent = root) => { const g = new THREE.Group(); g.position.copy(p); parent.add(g); g.updateMatrixWorld(true); return g; };
+
+  const t = B.Torso; const tc = ctr(t); const ts = size(t);
+  const waist = pivotAt(new THREE.Vector3(tc.x, t.min.y + ts.y * 0.3, tc.z));
+  const hc = ctr(B.Head);
+  const neck = pivotAt(new THREE.Vector3(hc.x, B.Head.min.y + size(B.Head).y * 0.1, hc.z));
+  const shoulder = (b, x) => new THREE.Vector3(x, b.max.y - size(b).y * 0.1, ctr(b).z);
+  const rArm = pivotAt(shoulder(B.RightArm, B.RightArm.max.x - size(B.RightArm).x * 0.25)); // right side is -X
+  const lArm = pivotAt(shoulder(B.LeftArm, B.LeftArm.min.x + size(B.LeftArm).x * 0.25));
+  const hip = (b) => new THREE.Vector3(ctr(b).x, b.max.y - size(b).y * 0.05, ctr(b).z);
+  const rLeg = pivotAt(hip(B.RightLeg));
+  const lLeg = pivotAt(hip(B.LeftLeg));
+
+  // Arm rest direction (shoulder -> hand) and length, measured before anything moves
+  const hand = (b) => new THREE.Vector3(ctr(b).x, b.min.y, ctr(b).z);
+  const restR = hand(B.RightArm).sub(rArm.position); const lenR = restR.length(); restR.normalize();
+  const restL = hand(B.LeftArm).sub(lArm.position); const lenL = restL.length(); restL.normalize();
+
+  waist.attach(parts.Torso); neck.attach(parts.Head);
+  rArm.attach(parts.RightArm); lArm.attach(parts.LeftArm);
+  rLeg.attach(parts.RightLeg); lLeg.attach(parts.LeftLeg);
+  waist.attach(neck); waist.attach(rArm); waist.attach(lArm); // upper body follows the waist
+  return { root, waist, neck, rArm, lArm, rLeg, lLeg, restR, restL, lenR, lenL, legLen: size(B.RightLeg).y, head: parts.Head };
+}
+
+const _v1 = new THREE.Vector3(); const _v2 = new THREE.Vector3(); const _q = new THREE.Quaternion();
+// One-bone aim: rotate an arm so it points at a world target. Returns the hand position (world).
+function aimArm(pivot, restDir, len, target) {
+  const s = pivot.getWorldPosition(new THREE.Vector3());
+  const dir = _v1.copy(target).sub(s);
+  if (dir.lengthSq() < 1e-8) return s;
+  dir.normalize();
+  pivot.parent.getWorldQuaternion(_q).invert();
+  const local = _v2.copy(dir).applyQuaternion(_q);
+  pivot.quaternion.setFromUnitVectors(restDir, local);
+  return s.addScaledVector(dir, len);
+}
+
+function animateRig(f, c, dt) {
+  const R = f.rig;
+  f.headKick = damp(f.headKick || 0, 0, 7, dt);
+  // Legs: fighting stance (left foot forward), stride on lunges, splay when crouching
+  const fwd = Math.max(0, c.lunge); const back = Math.max(0, -c.lunge);
+  const sw = f.legSwing || 0; // walking stride while stepping in/out
+  const lx = -(0.2 + fwd * 0.55) + back * 0.15 + sw; const rx = 0.18 + fwd * 0.3 + back * 0.35 - sw;
+  const lz = 0.05 + c.crouch * 1.4; const rz = -0.05 - c.crouch * 1.4;
+  R.lLeg.rotation.set(lx, 0, lz);
+  R.rLeg.rotation.set(rx, 0, rz);
+  // Rotated legs lift the feet: drop the body so the lower foot stays on the floor
+  const lift = R.legLen * (1 - Math.max(Math.cos(lx) * Math.cos(lz), Math.cos(rx) * Math.cos(rz)));
+  f.body.position.y -= lift;
+  // Upper body: twist and lean at the waist; head stays on the opponent and recoils on hits
+  // Breathing in the chest, hips counter-rotate the stride, head lags the torso (overlapping action)
+  const v = f.vel || {};
+  const breath = f.ko ? 0 : Math.sin(performance.now() / 1000 * 2.4 + f.phase) * 0.025;
+  R.waist.rotation.set(c.lean * 0.7 + breath, c.twist * 0.9 - sw * 0.35, c.sway * 0.5);
+  R.neck.rotation.set(-f.headKick - c.lean * 0.35 - (v.lean || 0) * 0.025, -c.twist * 0.6 - (v.twist || 0) * 0.04, -(v.sway || 0) * 0.03);
+  // Arms: sword hand reaches for the sword pose, off hand joins it lower on the grip
+  f.body.updateMatrixWorld(true);
+  const target = f.swordPivot.getWorldPosition(new THREE.Vector3());
+  const handR = aimArm(R.rArm, R.restR, R.lenR, target);
+  f.swordPivot.position.copy(f.body.worldToLocal(handR.clone()));
+  f.swordPivot.updateMatrixWorld(true);
+  const grip = f.swordHolder.localToWorld(new THREE.Vector3(0, -0.02, 0));
+  aimArm(R.lArm, R.restL, R.lenL, grip);
 }
 
 function flash(f, color, ms = 110) {
@@ -501,6 +627,7 @@ function onPhase(prev, phase) {
   $('#footer').classList.toggle('hidden', phase === 'lobby' || phase === 'matchEnd');
   $('#results').classList.toggle('hidden', phase !== 'matchEnd');
   if (phase === 'lobby') {
+    commentary.lobby();
     camFocus = null; duckMusic(false);
     for (const s of SLOTS) Object.assign(fighters[s], { ko: false, win: false, action: null, powerGlow: false });
   }
@@ -509,15 +636,16 @@ function onPhase(prev, phase) {
     for (const s of SLOTS) Object.assign(fighters[s], { ko: false, win: false, action: null, guard: 'mid', powerGlow: false });
     const final = SLOTS.every((s) => room.score[s] === room.roundsToWin - 1);
     const label = final ? 'FINAL ROUND' : `ROUND ${room.round}`;
-    const go = () => { callout(label, '', 1300); sfx.beep(false); announce(final ? 'Final round' : `Round ${room.round}`); };
+    const go = () => { callout(label, '', 1300); sfx.beep(false); commentary.round({ round: room.round, final, score: room.score }); };
     if (room.round === 1) {
       showVs(); sfx.gong();
-      announce(`${nameOf('P1')} versus ${nameOf('P2')}`);
+      commentary.setNames({ P1: nameOf('P1'), P2: nameOf('P2') });
+      commentary.matchIntro({ stage: stages.find((s) => s.id === room.stage)?.name, skins: { P1: skinOf('P1')?.name, P2: skinOf('P2')?.name } });
       setTimeout(go, 1600);
     } else go();
   }
-  if (phase === 'fight') { callout('FIGHT!', '', 900); sfx.gong(); sfx.beep(true); announce('Fight!'); }
-  if (phase === 'matchEnd') { showResults(); announce(`${nameOf(room.winner)} wins!`); duckMusic(false); }
+  if (phase === 'fight') { callout('FIGHT!', '', 900); sfx.gong(); sfx.beep(true); commentary.fight(); }
+  if (phase === 'matchEnd') { showResults(); commentary.matchEnd({ winner: room.winner, stats: room.stats }); duckMusic(false); }
 }
 
 // ====================================================================================
@@ -534,8 +662,10 @@ socket.emit('display:create', (res) => {
 });
 
 function applyRoom(r) {
-  room = r;
+  const prev = room; room = r;
   if (!cfg) return; // display:create ack not processed yet; it calls applyRoom itself
+  commentary.setNames({ P1: nameOf('P1'), P2: nameOf('P2') });
+  if (r.phase === 'lobby') for (const s of SLOTS) if (r.slots[s]?.ready && !prev?.slots?.[s]?.ready) commentary.ready(s);
   setStage(r.stage);
   for (const s of SLOTS) if (fighters[s]) setFighterModel(fighters[s], r.slots[s].skin, r.slots[s].head);
   if (r.phase === 'lobby') renderLobby();
@@ -548,6 +678,7 @@ socket.on('room:closed', () => location.reload());
 socket.on('player:joined', () => sfx.select());
 
 socket.on('state', (s) => {
+  if (room?.phase === 'fight') commentary.state(s);
   for (const slot of SLOTS) {
     const p = s[slot]; if (!p) continue;
     const hud = $(`#hud${slot}`);
@@ -577,6 +708,7 @@ socket.on('strike', ({ slot, zone, power }) => {
   const f = fighters[slot]; if (!f) return;
   play(f, WINDUP[zone], 280, 11);
   telegraph(f, zone);
+  commentary.strikeStart({ slot, power });
   if (power) { callout('POWER STRIKE', '', 700); ring(f.body.localToWorld(new THREE.Vector3(0, 1.1, 0)), 0xffcf4a); }
   setTimeout(() => {
     play(f, STRIKE[zone], 330, 26);
@@ -592,17 +724,22 @@ socket.on('parry:attempt', ({ slot }) => {
 
 socket.on('result', (r) => {
   const att = fighters[r.attacker]; const def = fighters[r.defender]; if (!att || !def) return;
+  commentary.result(r);
   const chest = def.body.localToWorld(new THREE.Vector3(0, 1.1, 0.15));
   if (r.type === 'hit') {
     hitStop(r.power ? 170 : 85); shake(r.power ? 0.28 : 0.12);
     flash(def, 0xff2a1a); burst(chest, r.power ? 0xffcf4a : 0xff4a2a, r.power ? 90 : 45, r.power ? 5 : 3.5);
     if (r.power) ring(chest, 0xffcf4a);
     floater(def, `-${r.damage}`, '#ff5a4a'); sfx.hit(r.power);
+    def.headKick = r.power ? 0.9 : 0.55;
+    kick(def, { lean: r.power ? -7 : -4.5, sway: (Math.random() - 0.5) * 6, twist: (Math.random() - 0.5) * 5 }, r.power ? 0.4 : 0.22);
+    kick(att, { lunge: 2.5, lean: 2 });
     play(def, { ...GUARD[def.guard], lean: -0.38, lunge: -0.35, sway: (Math.random() - 0.5) * 0.5, crouch: 0.04 }, 380, 20);
   } else if (r.type === 'block') {
     const clash = swordPoint(def, 0.7);
     hitStop(60); shake(0.06); burst(clash, 0xffd27a, 35, 3); flash(def, 0x332200, 80);
     floater(def, 'BLOCK', '#ffcf4a'); sfx.clang();
+    kick(def, { hz: -1.6, hy: 0.8, lean: -2 }, 0.1); kick(att, { hz: -1.8, lean: -2.5 }, 0.06);
     play(def, { ...GUARD[def.guard], lunge: -0.14, lean: -0.08 }, 220, 18);
     setTimeout(() => play(att, { ...GUARD[att.guard], lunge: -0.08, lean: -0.12 }, 250, 14), 40);
   } else if (r.type === 'parry') {
@@ -611,20 +748,22 @@ socket.on('result', (r) => {
     floater(def, 'PARRY!', '#5fd0ff'); sfx.parry();
     play(def, { ...GUARD[def.guard], pitch: GUARD[def.guard].pitch - 0.9, hz: 0.5, lunge: 0.12 }, 260, 22);
     att.stunUntil = performance.now() + cfg.combat.parryStunMs;
+    kick(att, { lean: -6, twist: -4, hy: 2 }, 0.3); kick(def, { lunge: 2, twist: 3 });
     play(att, pose({ hx: -0.2, hy: 1.5, hz: -0.1, pitch: -1.2, roll: -0.6, lean: -0.3, lunge: -0.35, sway: 0.25, twist: -0.3 }), cfg.combat.parryStunMs, 16);
     floater(att, 'STUNNED', '#9fb4ff', 2.2);
   }
 });
 
 socket.on('round:end', ({ winner, reason }) => {
+  commentary.roundEnd({ winner, reason });
   const loser = winner === 'P1' ? 'P2' : winner === 'P2' ? 'P1' : null;
   if (reason === 'ko' && loser) {
     fighters[loser].ko = true; fighters[loser].action = null;
     camFocus = fighters[loser].root.position.clone().add(new THREE.Vector3(0, 0.8, 0));
     slowMo(0.3, 900); shake(0.3); sfx.ko();
-    callout('K.O.', '', 1700); announce('K.O.!');
+    callout('K.O.', '', 1700);
   } else {
-    callout('TIME', '', 1500); announce('Time!');
+    callout('TIME', '', 1500);
   }
   setTimeout(() => {
     if (winner) { fighters[winner].win = true; fighters[winner].action = null; }

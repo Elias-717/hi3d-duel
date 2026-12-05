@@ -1,5 +1,5 @@
 {
-  "name": "hi3d-duel",
+  "name": "duelicious",
   "version": "0.1.0",
   "description": "Phone-as-sword duel with Hi3D-generated fighters (ATOX x TAMAPUSC Malaysia AI Hackathon 2026, Hi3D Special Track)",
   "main": "server/index.js",
