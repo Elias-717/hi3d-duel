@@ -2,43 +2,151 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
-  <title>Hi3D Duel — Controller</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#120a14" />
+  <title>Tilt Duel — Controller</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Teko:wght@500;600;700&display=swap" rel="stylesheet" />
   <style>
-    body { margin: 0; font-family: system-ui, sans-serif; background: #111; color: #eee; text-align: center; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
-    main { padding: 16px; }
-    button { font-size: 1.2rem; padding: 16px 24px; border: 0; border-radius: 12px; background: #4ade80; color: #111; margin: 6px; font-weight: 700; }
+    :root { --p1: #ff4d3d; --p2: #2fb8ff; --gold: #ffcf4a; --ink: #f6f2ea; --glass: rgba(255,255,255,.06); --line: rgba(255,255,255,.14); --accent: var(--gold); }
+    body.P1 { --accent: var(--p1); } body.P2 { --accent: var(--p2); }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; min-height: 100%; }
+    body { font-family: 'Chakra Petch', system-ui, sans-serif; background: radial-gradient(ellipse at top, #2a1426, #0d0810 70%) fixed; color: var(--ink); touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+    main { padding: max(16px, env(safe-area-inset-top)) 16px 28px; max-width: 520px; margin: 0 auto; }
+    .hidden { display: none !important; }
+    .big { font-family: 'Teko', sans-serif; font-weight: 700; font-style: italic; text-transform: uppercase; line-height: .9; letter-spacing: .02em; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    header .slot { font-family: 'Teko'; font-size: 30px; font-style: italic; color: var(--accent); }
+    header .steps { display: flex; gap: 5px; }
+    header .steps i { width: 22px; height: 5px; background: var(--line); transform: skewX(-20deg); }
+    header .steps i.on { background: var(--accent); }
+    h1 { margin: 6px 0 4px; font-size: 52px; }
+    h2 { margin: 0 0 12px; font-size: 40px; color: var(--accent); }
+    p.lead { opacity: .8; margin: 0 0 16px; line-height: 1.4; }
+    button { font-family: 'Teko', sans-serif; font-size: 30px; letter-spacing: .06em; font-style: italic; font-weight: 600; border: 0; color: #160d05; background: var(--accent); padding: 12px 20px; width: 100%; clip-path: polygon(4% 0, 100% 0, 96% 100%, 0 100%); margin-top: 10px; }
+    button.ghost { background: var(--glass); color: var(--ink); border: 1px solid var(--line); }
     button:disabled { opacity: .35; }
-    #guard { font-size: 1rem; margin: 8px 0 16px; opacity: .85; }
-    #guard b { font-size: 2rem; display: block; }
-    .attacks { display: grid; gap: 10px; }
-    .attacks button { background: #f87171; padding: 22px; font-size: 1.4rem; }
-    #parryBtn { background: #60a5fa; width: 100%; padding: 20px; }
-    #powerBtn { background: #facc15; }
-    .bar { height: 10px; background: #333; border-radius: 5px; overflow: hidden; margin: 4px 0 12px; }
-    .bar > div { height: 100%; transition: width .2s; }
-    #hp > div { background: #ef4444; } #st > div { background: #facc15; } #fo > div { background: #60a5fa; }
-    #status { opacity: .8; min-height: 1.5em; }
-    .hidden { display: none; }
+    input[type=text] { width: 100%; font: 600 26px 'Chakra Petch'; padding: 14px; background: rgba(0,0,0,.35); color: var(--ink); border: 1px solid var(--line); border-bottom: 3px solid var(--accent); outline: none; text-transform: uppercase; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .grid.stages { grid-template-columns: repeat(2, 1fr); }
+    .tile { position: relative; background: rgba(0,0,0,.35) center/cover; border: 2px solid transparent; aspect-ratio: 3 / 4; clip-path: polygon(10% 0, 100% 0, 90% 100%, 0 100%); }
+    .stages .tile { aspect-ratio: 16 / 9; clip-path: none; }
+    .tile.sel { border-color: var(--accent); box-shadow: 0 0 18px var(--accent); }
+    .tile span { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; background: linear-gradient(transparent, rgba(0,0,0,.85)); }
+    .tile.random { display: grid; place-items: center; font-family: 'Teko'; font-size: 34px; background: repeating-linear-gradient(45deg, #2a1d2a, #2a1d2a 10px, #1d141d 10px, #1d141d 20px); }
+    .scanbox { margin-top: 14px; padding: 12px; background: var(--glass); border: 1px solid var(--line); display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: center; }
+    .scanbox img { width: 64px; height: 64px; object-fit: cover; background: #222; }
+    .scanbox .t { font-size: 14px; opacity: .85; }
+    .bar { height: 6px; background: rgba(255,255,255,.12); margin-top: 6px; overflow: hidden; }
+    .bar > div { height: 100%; background: var(--accent); transition: width .4s; }
+    .summary { display: grid; grid-template-columns: 90px 1fr; gap: 12px; align-items: center; background: var(--glass); border: 1px solid var(--line); padding: 10px; }
+    .summary img { width: 90px; height: 110px; object-fit: cover; }
+    .meter { margin-top: 14px; padding: 12px; border: 1px dashed var(--line); text-align: center; }
+    .meter .bars { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; font-size: 12px; letter-spacing: .1em; }
+    .meter .bars div > div { height: 10px; background: rgba(255,255,255,.1); margin-top: 4px; position: relative; overflow: hidden; }
+    .meter .bars div > div > i { position: absolute; inset: 0 auto 0 0; background: var(--accent); }
+    .meter .bars div > div > b { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; }
+    .seg { display: flex; gap: 6px; margin-top: 8px; } .seg button { margin: 0; font-size: 20px; padding: 6px; }
+    #flash { font-size: 54px; text-align: center; min-height: 60px; margin-top: 6px; }
+
+    /* Fight screen */
+    #fight .stats .bar { height: 12px; transform: skewX(-18deg); margin: 6px 0; }
+    #hp > div { background: linear-gradient(90deg, #d89a12, var(--gold)); } #st > div { background: #2fd39a; } #fo > div { background: var(--accent); }
+    #guardBox { margin: 14px 0; display: grid; grid-template-rows: repeat(3, 1fr); gap: 6px; height: 34vh; min-height: 210px; }
+    #guardBox div { display: grid; place-items: center; font-family: 'Teko'; font-size: 44px; font-style: italic; letter-spacing: .1em; background: var(--glass); border: 1px solid var(--line); opacity: .45; transition: all .1s; }
+    #guardBox div.on { opacity: 1; background: var(--accent); color: #160d05; transform: scale(1.03); }
+    #fight .hint { text-align: center; font-size: 13px; letter-spacing: .12em; opacity: .75; text-transform: uppercase; }
+    #power { text-align: center; color: var(--gold); font-family: 'Teko'; font-size: 28px; letter-spacing: .1em; animation: pulse .4s infinite alternate; }
+    @keyframes pulse { to { opacity: .4; } }
+    #tap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } #tap button { font-size: 22px; padding: 14px 4px; margin: 0; }
+    #status { text-align: center; opacity: .8; min-height: 1.4em; margin-top: 10px; font-size: 14px; }
+    .center { text-align: center; }
   </style>
 </head>
 <body>
   <main>
-    <p id="slotLabel"></p>
-    <button id="startBtn">Tap to start</button>
-    <section id="play" class="hidden">
-      <div class="bar" id="hp"><div style="width:100%"></div></div>
-      <div class="bar" id="st"><div style="width:100%"></div></div>
-      <div class="bar" id="fo"><div style="width:0%"></div></div>
-      <div id="guard">Your guard (tilt the phone)<b id="zone">MID</b></div>
-      <div class="attacks">
-        <button data-zone="high">ATTACK HIGH</button>
-        <button data-zone="mid">ATTACK MID</button>
-        <button data-zone="low">ATTACK LOW</button>
-      </div>
-      <p><button id="parryBtn">PARRY</button></p>
-      <button id="powerBtn" disabled>POWER STRIKE</button>
+    <header><span class="slot" id="slotLabel">TILT DUEL</span><span class="steps" id="steps"><i></i><i></i><i></i><i></i></span></header>
+
+    <section id="s-start">
+      <h1 class="big">Tilt Duel</h1>
+      <p class="lead">Your phone is your sword. Tilt to guard, swing to strike, twist your wrist to parry.</p>
+      <button id="startBtn">TAP TO START</button>
+      <p class="lead" style="margin-top:14px;font-size:13px">We will ask for motion access. Hold the phone firmly; use the wrist strap if it has one.</p>
     </section>
+
+    <section id="s-name" class="hidden">
+      <h2 class="big">Your name</h2>
+      <input id="nameIn" type="text" maxlength="14" placeholder="FIGHTER NAME" autocomplete="off" />
+      <button id="nameNext">NEXT</button>
+    </section>
+
+    <section id="s-fighter" class="hidden">
+      <h2 class="big">Choose your fighter</h2>
+      <div class="grid" id="skinGrid"></div>
+      <div class="scanbox" id="scanBox">
+        <img id="facePrev" alt="" />
+        <div>
+          <div><b>Put your face on it</b></div>
+          <div class="t" id="scanText">Upload a clear, front-facing face photo. Hi3D sculpts it into a 3D head.</div>
+          <div class="bar hidden" id="scanBar"><div style="width:0"></div></div>
+        </div>
+      </div>
+      <input id="faceIn" type="file" accept="image/*" class="hidden" />
+      <button class="ghost" id="faceBtn">UPLOAD FACE PHOTO</button>
+      <button id="fighterNext">NEXT</button>
+    </section>
+
+    <section id="s-stage" class="hidden">
+      <h2 class="big">Choose the stage</h2>
+      <div class="grid stages" id="stageGrid"></div>
+      <button id="stageNext">NEXT</button>
+      <button class="ghost" id="stageBack">BACK</button>
+    </section>
+
+    <section id="s-ready" class="hidden">
+      <h2 class="big">Ready?</h2>
+      <div class="summary"><img id="sumImg" alt="" /><div><div class="big" style="font-size:36px" id="sumName"></div><div id="sumSkin"></div><div id="sumStage" style="opacity:.7;font-size:13px;margin-top:4px"></div></div></div>
+      <div class="meter">
+        <div><b>PRACTICE</b> · swing or twist your phone</div>
+        <div id="flash" class="big"></div>
+        <div class="bars">
+          <div>SWING<div><i id="mSwing"></i><b id="tSwing"></b></div></div>
+          <div>TWIST<div><i id="mTwist"></i><b id="tTwist"></b></div></div>
+        </div>
+        <div class="seg" id="sens"><button class="ghost" data-s="1.3">LOW</button><button class="ghost" data-s="1">NORMAL</button><button class="ghost" data-s="0.75">HIGH</button></div>
+        <div style="font-size:11px;opacity:.6;margin-top:4px">SENSITIVITY</div>
+      </div>
+      <button id="readyBtn">I'M READY</button>
+      <button class="ghost" id="readyBack">BACK</button>
+    </section>
+
+    <section id="s-fight" class="hidden">
+      <div id="fight">
+        <div class="stats">
+          <div class="bar" id="hp"><div style="width:100%"></div></div>
+          <div class="bar" id="st"><div style="width:100%"></div></div>
+          <div class="bar" id="fo"><div style="width:0%"></div></div>
+        </div>
+        <div id="power" class="hidden">FOCUS FULL · NEXT SWING IS A POWER STRIKE</div>
+        <div id="guardBox"><div data-z="high">HIGH</div><div data-z="mid" class="on">MID</div><div data-z="low">LOW</div></div>
+        <div id="flash2" class="big center" style="font-size:46px;min-height:50px"></div>
+        <div class="hint">Tilt = guard · Swing = strike at your guard height · Twist = parry</div>
+        <div id="tap" class="hidden" style="margin-top:10px">
+          <button data-tap="high">HIGH</button><button data-tap="mid">MID</button><button data-tap="low">LOW</button>
+          <button data-tap="parry" class="ghost" style="grid-column: span 3">PARRY</button>
+        </div>
+        <button class="ghost" id="tapToggle" style="font-size:18px;padding:6px">TAP MODE (BACKUP)</button>
+      </div>
+    </section>
+
+    <section id="s-end" class="hidden center">
+      <h1 class="big" id="endTitle"></h1>
+      <p class="lead" id="endText"></p>
+      <button id="rematchBtn">REMATCH</button>
+    </section>
+
     <p id="status"></p>
   </main>
   <script src="/socket.io/socket.io.js"></script>

@@ -4,6 +4,14 @@
     "highAboveDeg": 50,
     "lowBelowDeg": -20
   },
+  "motion": {
+    "_note": "Phone gestures. swingAccel in m/s^2 (gravity removed), twist in deg/s around the phone's long axis.",
+    "swingAccel": 13,
+    "parryTwistDegPerSec": 360,
+    "decideWindowMs": 90,
+    "swingRefractoryMs": 550,
+    "calmAccel": 4
+  },
   "combat": {
     "maxHealth": 100,
     "maxStamina": 100,
@@ -13,12 +21,12 @@
     "parryCost": 10,
     "cleanDamage": 20,
     "weakDamage": 8,
-    "impactDelayMs": 400,
+    "impactDelayMs": 450,
     "inputBufferMs": 100,
     "attackCooldownMs": 700,
-    "parryWindowMs": 200,
+    "parryWindowMs": 250,
     "parryCooldownMs": 1000,
-    "parryStunMs": 800,
+    "parryStunMs": 900,
     "recoveryMs": 500,
     "guardBreakMs": 1500,
     "focusPerParry": 34,
@@ -29,7 +37,18 @@
     "guardingPerSec": 5
   },
   "match": {
-    "rounds": 3,
-    "roundSeconds": 60
+    "roundsToWin": 2,
+    "roundSeconds": 60,
+    "countdownMs": 3200,
+    "roundEndMs": 3500
+  },
+  "selfie": {
+    "_note": "Face selfie -> Hi3D Portrait image-to-3D head, worn on the chosen body skin. headCutFrac: the skin is hidden above this fraction of its height (its own head). headHeightFrac: scanned head height as a fraction of the fighter's height.",
+    "model": "scene-portraitv2.1",
+    "resolution": "1536profast",
+    "face": 100000,
+    "timeoutSec": 420,
+    "headCutFrac": 0.6,
+    "headHeightFrac": 0.42
   }
 }

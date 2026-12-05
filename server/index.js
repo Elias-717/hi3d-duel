@@ -1,24 +1,60 @@
 import 'dotenv/config';
 import express from 'express';
 import http from 'node:http';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { Server } from 'socket.io';
 import QRCode from 'qrcode';
 import { createPlayer, setGuard, registerParry, startStrike, feint, regen, publicState } from './combat.js';
+import { hi3dConfigured, photoToModel } from './hi3d.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cfg = JSON.parse(readFileSync(path.join(root, 'shared/config.json'), 'utf8'));
 const PORT = Number(process.env.PORT || 3000);
 // Phones need HTTPS for motion sensors: set PUBLIC_URL to your tunnel URL (see README).
 const PUBLIC_URL = (process.env.PUBLIC_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+const GEN_DIR = path.join(root, 'generated'); // scanned heads + selfies (gitignored)
+mkdirSync(GEN_DIR, { recursive: true });
+
+// Body skins players can choose. Each is a Hi3D-generated fighter.
+// headCut: the skin is hidden above this fraction of its height when a scanned face is worn.
+// headHeight: the scanned head's height as a fraction of the fighter's height.
+const SKIN_DEFS = [
+  { id: 'silat', name: 'Pendekar', file: 'silat', headCut: 0.855, headHeight: 0.19 },
+  { id: 'street', name: 'Street Ace', file: 'street', headCut: 0.855, headHeight: 0.19 },
+  { id: 'brawler', name: 'Brawler', file: 'brawler', headCut: 0.855, headHeight: 0.19 },
+  { id: 'cyber', name: 'Neon Guard', file: 'cyber', headCut: 0.855, headHeight: 0.19 },
+  { id: 'red', name: 'Crimson Knight', file: 'p1', headCut: 0.6, headHeight: 0.42 },
+  { id: 'blue', name: 'Azure Blade', file: 'p2', headCut: 0.6, headHeight: 0.42 },
+];
+// Only offer skins whose model is actually in assets/ (generation may still be pending)
+const SKINS = SKIN_DEFS
+  .filter((s) => existsSync(path.join(root, 'assets', `${s.file}.glb`)))
+  .map(({ file, ...s }) => ({ ...s, model: `/assets/${file}.glb`, thumb: `/assets/${file}.png` }));
+const pickSkin = (...ids) => ids.find((id) => SKINS.some((s) => s.id === id)) || SKINS[0]?.id;
+const DEFAULT_SKIN = { P1: pickSkin('silat', 'red'), P2: pickSkin('street', 'blue') };
+
+// Stages: backgrounds generated with Hi3D text-to-image (assets/stages/<id>.png)
+const STAGES = [
+  { id: 'palace', name: 'Sunset Palace' },
+  { id: 'rooftop', name: 'KL Skyline Rooftop' },
+  { id: 'falls', name: 'Rainforest Falls' },
+  { id: 'harbour', name: 'Straits Harbour' },
+  { id: 'market', name: 'Night Market' },
+  { id: 'bamboo', name: 'Moonlit Bamboo' },
+  { id: 'volcano', name: 'Lava Cavern' },
+  { id: 'temple', name: 'Snow Temple' },
+  { id: 'kampung', name: 'Kampung Beach' },
+].map((s) => ({ ...s, image: `/assets/stages/${s.id}.png` }));
+const SLOTS = ['P1', 'P2'];
 
 const app = express();
 app.use('/display', express.static(path.join(root, 'display')));
 app.use('/phone', express.static(path.join(root, 'phone')));
 app.use('/shared', express.static(path.join(root, 'shared')));
 app.use('/assets', express.static(path.join(root, 'assets')));
+app.use('/generated', express.static(GEN_DIR));
 app.get('/', (_req, res) => res.redirect('/display/'));
 
 // QR code the display shows for each player slot
@@ -30,42 +66,170 @@ app.get('/qr/:room/:slot', async (req, res) => {
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' } });
 
-const rooms = new Map(); // code -> { displayId, players: {P1, P2}, sockets: {P1, P2} }
+const rooms = new Map();
 
 function newCode() {
   return Math.random().toString(36).slice(2, 6).toUpperCase();
 }
 
-function broadcastState(code) {
-  const r = rooms.get(code);
-  if (!r) return;
-  io.to(code).emit('state', {
+function newStats() {
+  return Object.fromEntries(SLOTS.map((s) => [s, { swings: 0, hits: 0, blocks: 0, parries: 0, damage: 0 }]));
+}
+
+function later(r, ms, fn) {
+  const t = setTimeout(() => { r.timers.delete(t); if (rooms.has(r.code)) fn(); }, ms);
+  r.timers.add(t);
+}
+
+function summary(r) {
+  return {
+    code: r.code,
+    phase: r.phase,
+    round: r.round,
+    roundsToWin: cfg.match.roundsToWin,
+    timeLeft: r.phase === 'fight' ? Math.max(0, Math.ceil((r.roundEndsAt - Date.now()) / 1000)) : cfg.match.roundSeconds,
+    score: r.score,
+    winner: r.winner,
+    stage: r.stage,
+    stagePick: r.stagePick,
+    stagePicker: r.stagePicker || null,
+    stats: r.stats,
+    durationSec: r.matchStart ? Math.round(((r.matchEnd || Date.now()) - r.matchStart) / 1000) : 0,
+    selfieEnabled: hi3dConfigured(),
+    slots: Object.fromEntries(SLOTS.map((s) => [s, { joined: Boolean(r.players[s]), ...r.slots[s] }])),
+  };
+}
+
+function emitRoom(r) {
+  io.to(r.code).emit('room', summary(r));
+}
+
+function broadcastState(r) {
+  io.to(r.code).emit('state', {
     P1: r.players.P1 ? publicState(r.players.P1) : null,
     P2: r.players.P2 ? publicState(r.players.P2) : null,
+    timeLeft: r.phase === 'fight' ? Math.max(0, Math.ceil((r.roundEndsAt - Date.now()) / 1000)) : null,
   });
 }
+
+// ---------- Match flow: lobby -> countdown -> fight -> roundEnd -> ... -> matchEnd ----------
+function startMatch(r) {
+  if (r.stagePick === 'random') r.stage = STAGES[Math.floor(Math.random() * STAGES.length)].id;
+  r.score = { P1: 0, P2: 0 };
+  r.round = 0;
+  r.winner = null;
+  r.stats = newStats();
+  r.matchStart = Date.now();
+  r.matchEnd = null;
+  startRound(r);
+}
+
+function startRound(r) {
+  r.round += 1;
+  for (const s of SLOTS) if (r.players[s]) Object.assign(r.players[s], createPlayer(cfg));
+  r.phase = 'countdown';
+  emitRoom(r);
+  broadcastState(r);
+  later(r, cfg.match.countdownMs, () => {
+    r.phase = 'fight';
+    r.roundEndsAt = Date.now() + cfg.match.roundSeconds * 1000;
+    emitRoom(r);
+  });
+}
+
+function endRound(r, winner, reason) {
+  if (r.phase !== 'fight') return;
+  r.phase = 'roundEnd';
+  if (winner) r.score[winner] += 1;
+  io.to(r.code).emit('round:end', { winner, reason, score: r.score, round: r.round });
+  emitRoom(r);
+  later(r, cfg.match.roundEndMs, () => {
+    const champ = SLOTS.find((s) => r.score[s] >= cfg.match.roundsToWin);
+    if (champ) {
+      r.phase = 'matchEnd';
+      r.winner = champ;
+      r.matchEnd = Date.now();
+      for (const s of SLOTS) r.slots[s].ready = false;
+      emitRoom(r);
+    } else {
+      startRound(r);
+    }
+  });
+}
+
+function backToLobby(r) {
+  for (const t of r.timers) clearTimeout(t);
+  r.timers.clear();
+  r.phase = 'lobby';
+  r.winner = null;
+  for (const s of SLOTS) r.slots[s].ready = false;
+  emitRoom(r);
+}
+
+// ---------- Face selfie -> Hi3D Portrait head ----------
+app.post('/api/selfie', express.raw({ type: 'image/*', limit: '15mb' }), (req, res) => {
+  const { room, slot } = req.query;
+  const r = rooms.get(room);
+  if (!r || !SLOTS.includes(slot)) return res.status(404).json({ error: 'Room or slot not found' });
+  if (!hi3dConfigured()) return res.status(503).json({ error: 'Face scan is off: no Hi3D API key on the server' });
+  const st = r.slots[slot];
+  if (st.gen && ['uploading', 'created', 'queueing', 'processing'].includes(st.gen.state)) return res.status(409).json({ error: 'Already scanning' });
+  if (!req.body?.length) return res.status(400).json({ error: 'No image' });
+
+  const mime = req.headers['content-type'] === 'image/png' ? 'image/png' : 'image/jpeg';
+  const id = `${room}-${slot}-${Date.now()}`;
+  writeFileSync(path.join(GEN_DIR, `${id}.jpg`), req.body);
+  st.gen = { state: 'uploading', elapsed: 0, photo: `/generated/${id}.jpg` };
+  emitRoom(r);
+  res.json({ ok: true });
+
+  photoToModel(req.body, mime, cfg.selfie, (state, elapsed) => {
+    st.gen = { ...st.gen, state, elapsed };
+    emitRoom(r);
+  })
+    .then((glb) => {
+      writeFileSync(path.join(GEN_DIR, `${id}.glb`), glb);
+      st.head = `/generated/${id}.glb`;
+      st.gen = { ...st.gen, state: 'done' };
+    })
+    .catch((e) => {
+      console.error('Selfie scan failed:', e.message);
+      st.gen = { ...st.gen, state: 'failed', error: e.message };
+    })
+    .finally(() => emitRoom(r));
+});
 
 io.on('connection', (socket) => {
   // Laptop display creates a room
   socket.on('display:create', (ack) => {
     const code = newCode();
-    rooms.set(code, { displayId: socket.id, players: {}, sockets: {} });
+    const r = {
+      code, displayId: socket.id, players: {}, sockets: {}, timers: new Set(),
+      phase: 'lobby', round: 0, score: { P1: 0, P2: 0 }, winner: null, stats: newStats(),
+      stage: STAGES[0].id, stagePick: STAGES[0].id,
+      slots: Object.fromEntries(SLOTS.map((s) => [s, { name: null, skin: DEFAULT_SKIN[s], head: null, gen: null, ready: false, step: 'join' }])),
+    };
+    rooms.set(code, r);
     socket.join(code);
     socket.data = { role: 'display', code };
-    ack?.({ code, publicUrl: PUBLIC_URL, config: cfg });
+    ack?.({ code, publicUrl: PUBLIC_URL, config: cfg, skins: SKINS, stages: STAGES });
+    emitRoom(r);
   });
 
   // Phone joins a slot
-  socket.on('phone:join', ({ room, slot }, ack) => {
+  socket.on('phone:join', ({ room, slot } = {}, ack) => {
     const r = rooms.get(room);
-    if (!r || !['P1', 'P2'].includes(slot)) return ack?.({ ok: false, error: 'Room or slot not found' });
+    if (!r || !SLOTS.includes(slot)) return ack?.({ ok: false, error: 'Room not found. Scan the QR code on the laptop again.' });
     r.players[slot] = createPlayer(cfg);
     r.sockets[slot] = socket.id;
+    r.slots[slot].ready = false;
     socket.join(room);
     socket.data = { role: 'phone', code: room, slot };
     io.to(r.displayId).emit('player:joined', { slot });
-    broadcastState(room);
-    ack?.({ ok: true, config: cfg });
+    if (r.phase !== 'lobby' && r.phase !== 'matchEnd') backToLobby(r);
+    ack?.({ ok: true, config: cfg, skins: SKINS, stages: STAGES, selfieEnabled: hi3dConfigured() });
+    emitRoom(r);
+    broadcastState(r);
   });
 
   const ctx = () => {
@@ -76,70 +240,131 @@ io.on('connection', (socket) => {
     return { r, code, slot, me: r.players[slot], opp: r.players[other], other };
   };
 
-  socket.on('guard', ({ zone }) => {
-    const c = ctx(); if (!c?.me) return;
+  socket.on('phone:skin', ({ skin } = {}) => {
+    const c = ctx(); if (!c || c.r.phase !== 'lobby') return;
+    if (!SKINS.some((k) => k.id === skin)) return;
+    c.r.slots[c.slot].skin = skin;
+    emitRoom(c.r);
+  });
+
+  // Which select screen the phone is on (name / fighter / stage / ready), shown on the laptop
+  socket.on('phone:step', ({ step } = {}) => {
+    const c = ctx(); if (!c) return;
+    if (['name', 'fighter', 'stage', 'ready'].includes(step)) { c.r.slots[c.slot].step = step; emitRoom(c.r); }
+  });
+
+  socket.on('phone:stage', ({ stage } = {}) => {
+    const c = ctx(); if (!c || c.r.phase !== 'lobby') return;
+    if (stage === 'random') { c.r.stagePick = 'random'; }
+    else if (STAGES.some((s) => s.id === stage)) { c.r.stagePick = stage; c.r.stage = stage; }
+    else return;
+    c.r.stagePicker = c.slot;
+    emitRoom(c.r);
+  });
+
+  socket.on('phone:name', ({ name } = {}) => {
+    const c = ctx(); if (!c) return;
+    c.r.slots[c.slot].name = String(name || '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 14) || null;
+    emitRoom(c.r);
+  });
+
+  socket.on('phone:clearHead', () => {
+    const c = ctx(); if (!c || c.r.phase !== 'lobby') return;
+    c.r.slots[c.slot].head = null;
+    c.r.slots[c.slot].gen = null;
+    emitRoom(c.r);
+  });
+
+  socket.on('phone:ready', ({ ready } = {}) => {
+    const c = ctx(); if (!c) return;
+    const r = c.r;
+    if (r.phase === 'matchEnd') { r.phase = 'lobby'; r.winner = null; }
+    if (r.phase !== 'lobby') return;
+    r.slots[c.slot].ready = Boolean(ready);
+    emitRoom(r);
+    if (SLOTS.every((s) => r.players[s] && r.slots[s].ready)) startMatch(r);
+  });
+
+  socket.on('rematch', () => {
+    const c = ctx() || { r: rooms.get(socket.data?.code) };
+    if (c.r && c.r.phase === 'matchEnd') backToLobby(c.r);
+  });
+
+  socket.on('guard', ({ zone } = {}) => {
+    const c = ctx(); if (!c?.me || !['high', 'mid', 'low'].includes(zone)) return;
     setGuard(c.me, zone, Date.now()); // server time = fairness
     io.to(c.r.displayId).emit('guard', { slot: c.slot, zone });
   });
 
-  socket.on('windup', ({ zone }) => {
-    const c = ctx(); if (!c) return;
-    io.to(c.r.displayId).emit('windup', { slot: c.slot, zone }); // telegraph to opponent
-  });
-
   socket.on('feint', () => {
-    const c = ctx(); if (!c?.me) return;
+    const c = ctx(); if (!c?.me || c.r.phase !== 'fight') return;
     feint(cfg, c.me);
     io.to(c.r.displayId).emit('feint', { slot: c.slot });
-    broadcastState(c.code);
+    broadcastState(c.r);
   });
 
-  socket.on('parry', ({ zone }) => {
-    const c = ctx(); if (!c?.me) return;
+  socket.on('parry', ({ zone } = {}) => {
+    const c = ctx(); if (!c?.me || c.r.phase !== 'fight') return;
     if (registerParry(cfg, c.me, zone, Date.now())) {
-      io.to(c.r.displayId).emit('parry:attempt', { slot: c.slot });
-      broadcastState(c.code);
+      io.to(c.r.displayId).emit('parry:attempt', { slot: c.slot, zone });
+      broadcastState(c.r);
     }
   });
 
-  socket.on('strike', ({ zone, clean, power }) => {
-    const c = ctx(); if (!c?.me || !c.opp) return;
+  socket.on('strike', ({ zone, clean, power } = {}) => {
+    const c = ctx(); if (!c?.me || !c.opp || c.r.phase !== 'fight') return;
+    if (!['high', 'mid', 'low'].includes(zone)) return;
+    const r = c.r;
     const res = startStrike(cfg, c.me, c.opp, { zone, clean, power }, Date.now(), (outcome) => {
-      io.to(c.r.displayId).emit('result', { attacker: c.slot, defender: c.other, ...outcome });
-      broadcastState(c.code);
-      if (c.opp.health <= 0) {
-        c.me.roundsWon += 1;
-        io.to(c.code).emit('round:end', { winner: c.slot });
-        Object.assign(c.opp, { health: cfg.combat.maxHealth, stamina: cfg.combat.maxStamina });
-        Object.assign(c.me, { health: cfg.combat.maxHealth, stamina: cfg.combat.maxStamina });
-      }
+      if (r.phase !== 'fight') return;
+      const st = r.stats;
+      if (outcome.type === 'hit') { st[c.slot].hits += 1; st[c.slot].damage += outcome.damage; }
+      if (outcome.type === 'block') st[c.other].blocks += 1;
+      if (outcome.type === 'parry') st[c.other].parries += 1;
+      io.to(r.code).emit('result', { attacker: c.slot, defender: c.other, ...outcome });
+      broadcastState(r);
+      if (c.opp.health <= 0) endRound(r, c.slot, 'ko');
     });
-    if (res.ok) io.to(c.r.displayId).emit('strike', { slot: c.slot, zone, power: res.power });
-    else socket.emit('strike:rejected', { reason: res.reason });
+    if (res.ok) {
+      r.stats[c.slot].swings += 1;
+      io.to(r.code).emit('strike', { slot: c.slot, zone, power: res.power });
+    } else socket.emit('strike:rejected', { reason: res.reason });
   });
 
   socket.on('disconnect', () => {
     const { role, code, slot } = socket.data || {};
     const r = rooms.get(code);
     if (!r) return;
-    if (role === 'display') rooms.delete(code);
+    if (role === 'display') {
+      for (const t of r.timers) clearTimeout(t);
+      rooms.delete(code);
+      io.to(code).emit('room:closed');
+    }
     if (role === 'phone' && r.sockets[slot] === socket.id) {
       delete r.players[slot];
       delete r.sockets[slot];
       io.to(r.displayId).emit('player:left', { slot });
+      if (r.phase !== 'lobby') backToLobby(r); else emitRoom(r);
     }
   });
 });
 
-// Stamina regeneration tick
+// Stamina regeneration + round timer tick
 setInterval(() => {
-  for (const [code, r] of rooms) {
-    for (const p of Object.values(r.players)) regen(cfg, p, 0.25);
-    broadcastState(code);
+  for (const r of rooms.values()) {
+    if (r.phase === 'fight') {
+      for (const p of Object.values(r.players)) regen(cfg, p, 0.25);
+      if (Date.now() >= r.roundEndsAt) {
+        const [a, b] = [r.players.P1?.health ?? 0, r.players.P2?.health ?? 0];
+        endRound(r, a === b ? null : a > b ? 'P1' : 'P2', 'time');
+      }
+    }
+    broadcastState(r);
   }
 }, 250);
 
 server.listen(PORT, () => {
   console.log(`Hi3D Duel running on http://localhost:${PORT}`);
   console.log(`Phones will join via ${PUBLIC_URL}/phone/  (must be HTTPS for motion sensors)`);
+  console.log(hi3dConfigured() ? 'Hi3D face scan: ON' : 'Hi3D face scan: OFF (set HI3D_ACCESS_KEY / HI3D_SECRET_KEY in .env)');
 });
