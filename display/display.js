@@ -89,7 +89,13 @@ function loadGLB(url) {
   if (!glbCache.has(url)) glbCache.set(url, loader.loadAsync(url).then((g) => g.scene));
   return glbCache.get(url).then((s) => {
     const o = s.clone(true);
-    o.traverse((m) => { if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map((x) => x.clone()) : m.material.clone(); });
+    o.traverse((m) => {
+      if (!m.isMesh) return;
+      m.material = Array.isArray(m.material) ? m.material.map((x) => x.clone()) : m.material.clone();
+      // Hi3D character splits paint each part with a flat ID colour (COLOR_0: blue head, yellow torso, green legs...).
+      // glTF multiplies it into the texture, which tints faces blue-green. Use the texture's real colours only.
+      for (const mat of [].concat(m.material)) if (mat.vertexColors && mat.map) { mat.vertexColors = false; mat.needsUpdate = true; }
+    });
     return o;
   });
 }
