@@ -63,6 +63,19 @@
     #tap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } #tap button { font-size: 22px; padding: 14px 4px; margin: 0; }
     #status { text-align: center; opacity: .8; min-height: 1.4em; margin-top: 10px; font-size: 14px; }
     .center { text-align: center; }
+    /* Arena backdrop + fighting-game styling */
+    body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(13,8,16,.55), rgba(13,8,16,.92) 55%), url('/assets/stages/rooftop.png') center top / cover; }
+    #s-start h1, #s-join h1 { font-size: 72px; background: linear-gradient(180deg, #fff 30%, var(--gold)); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 16px rgba(255,140,60,.45)); margin-top: 18vh; }
+    header { border-bottom: 2px solid var(--accent); padding-bottom: 8px; }
+    .hero { position: relative; height: 230px; margin-bottom: 10px; overflow: hidden; background: radial-gradient(ellipse at 50% 40%, rgba(255,255,255,.95), rgba(255,255,255,.75) 45%, var(--accent) 120%); clip-path: polygon(0 0, 100% 0, 100% 88%, 94% 100%, 0 100%); }
+    .hero img { position: absolute; left: 0; right: 0; top: 0; height: 145%; width: 100%; object-fit: cover; object-position: 50% 4%; }
+    .hero .hn { position: absolute; left: 0; right: 0; bottom: 0; padding: 30px 14px 8px; background: linear-gradient(transparent, rgba(10,6,14,.92)); }
+    .hero .hn small { display: block; font-size: 12px; letter-spacing: .25em; color: var(--accent); }
+    .hero .hn b { font-size: 50px; color: #fff; text-shadow: 0 0 16px var(--accent); }
+    .hero.swap .hn b { animation: heroIn .35s ease-out; }
+    @keyframes heroIn { from { transform: translateX(-30px) skewX(-12deg); opacity: 0; } }
+    .tile i { position: absolute; top: 4px; left: 12%; font-style: normal; font-family: 'Teko'; font-size: 18px; line-height: 1; padding: 0 6px; background: var(--accent); color: #fff; display: none; }
+    .tile.sel i { display: block; }
     header .lang { width: auto; margin: 0; padding: 2px 12px; font-size: 20px; background: var(--glass); color: var(--ink); border: 1px solid var(--line); }
     input.code { font-size: 40px; letter-spacing: .35em; text-align: center; }
     input.code::placeholder { font-size: 22px; letter-spacing: .12em; }
@@ -133,6 +146,7 @@
 
     <section id="s-fighter" class="hidden">
       <h2 class="big" data-i18n="fighter.title"></h2>
+      <div class="hero" id="hero"><img id="heroImg" alt="" /><div class="hn"><small id="heroSlot"></small><b class="big" id="heroName"></b></div></div>
       <div class="grid" id="skinGrid"></div>
       <div class="scanbox" id="scanBox">
         <img id="facePrev" alt="" />

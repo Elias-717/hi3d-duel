@@ -120,12 +120,27 @@ function buildSkins() {
     const el = document.createElement('div');
     el.className = 'tile'; el.dataset.id = s.id;
     el.style.backgroundImage = `url("${s.thumb}")`;
-    el.innerHTML = `<span>${s.name}</span>`;
+    el.innerHTML = `<i>${slot || ''}</i><span>${s.name}</span>`;
     el.addEventListener('click', () => { me.skin = s.id; socket.emit('phone:skin', { skin: s.id }); markSkin(); vibrate(10); });
     g.appendChild(el);
   }
 }
-function markSkin() { document.querySelectorAll('#skinGrid .tile').forEach((t) => t.classList.toggle('sel', t.dataset.id === me.skin)); }
+function markSkin() {
+  document.querySelectorAll('#skinGrid .tile').forEach((el) => {
+    el.classList.toggle('sel', el.dataset.id === me.skin);
+    const i = el.querySelector('i'); if (i) i.textContent = slot || '';
+  });
+  // Big preview of the picked fighter (or your own face photo once it is scanned)
+  const k = skins.find((x) => x.id === me.skin); if (!k) return;
+  const st = roomState?.slots?.[slot];
+  const img = st?.head && st?.gen?.photo ? st.gen.photo : k.thumb;
+  if ($('heroImg').getAttribute('src') !== img) $('heroImg').src = img;
+  if ($('heroName').textContent !== k.name) {
+    $('heroName').textContent = k.name;
+    $('hero').classList.remove('swap'); void $('hero').offsetWidth; $('hero').classList.add('swap');
+  }
+  $('heroSlot').textContent = t(slot === 'P1' ? 'join.p1' : 'join.p2');
+}
 
 // Face: selfie (front camera) or gallery photo, only after the consent box is ticked.
 let selfieEnabled = false;
