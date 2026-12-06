@@ -77,8 +77,15 @@ app.use('/generated', express.static(GEN_DIR));
 app.get('/', (_req, res) => res.redirect('/display/'));
 
 // QR code the display shows for each player slot
+// Opened through a tunnel (any non-local host)? Use that address, so a new quick-tunnel URL needs no .env change.
+function publicUrlFor(headers) {
+  const host = headers?.['x-forwarded-host'] || headers?.host || '';
+  if (!host || /^(localhost|127\.|\[::1\])/.test(host)) return PUBLIC_URL;
+  const proto = headers['x-forwarded-proto'] || (/^(\d+\.){3}\d+(:\d+)?$/.test(host) ? 'http' : 'https');
+  return `${proto}://${host}`;
+}
 app.get('/qr/:room/:slot', async (req, res) => {
-  const url = `${PUBLIC_URL}/phone/?room=${encodeURIComponent(req.params.room)}&slot=${encodeURIComponent(req.params.slot)}`;
+  const url = `${publicUrlFor(req.headers)}/phone/?room=${encodeURIComponent(req.params.room)}&slot=${encodeURIComponent(req.params.slot)}`;
   res.type('png').send(await QRCode.toBuffer(url, { width: 320, margin: 1 }));
 });
 
@@ -240,7 +247,7 @@ io.on('connection', (socket) => {
     rooms.set(code, r);
     socket.join(code);
     socket.data = { role: 'display', code };
-    ack?.({ code, publicUrl: PUBLIC_URL, config: cfg, skins: SKINS, stages: STAGES });
+    ack?.({ code, publicUrl: publicUrlFor(socket.handshake.headers), config: cfg, skins: SKINS, stages: STAGES });
     emitRoom(r);
   });
 
