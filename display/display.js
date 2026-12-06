@@ -91,7 +91,7 @@ const CAM_LOOK = new THREE.Vector3(0, 1.05, 0);
 // Lobby cameras: main menu close-up (fighters on the right half) and the character-select wide shot
 const CAM_MENU = { pos: new THREE.Vector3(-0.15, 1.42, 2.35), look: new THREE.Vector3(0.95, 1.32, 0) };
 const CAM_SEL = { pos: new THREE.Vector3(0, 1.05, 3.7), look: new THREE.Vector3(0, 0.98, 0) };
-const MENU_SPOT = { P1: { x: 0.72, z: 0.55, ry: -0.35 }, P2: { x: 1.75, z: -0.7, ry: -0.6 } };
+const MENU_SPOT = { P1: { x: 0.72, z: 0.55, ry: 0.95 }, P2: { x: 1.75, z: -0.7, ry: -1.25 } }; // facing each other
 camera.position.copy(CAM_BASE);
 
 // Stage backdrops (Hi3D text-to-image), switched live from the phones' stage select
@@ -456,23 +456,70 @@ function buildRig(obj) {
   const waist = pivotAt(new THREE.Vector3(tc.x, t.min.y + ts.y * 0.3, tc.z));
   const hc = ctr(B.Head);
   const neck = pivotAt(new THREE.Vector3(hc.x, B.Head.min.y + size(B.Head).y * 0.1, hc.z));
-  const shoulder = (b, x) => new THREE.Vector3(x, b.max.y - size(b).y * 0.1, ctr(b).z);
-  const rArm = pivotAt(shoulder(B.RightArm, B.RightArm.max.x - size(B.RightArm).x * 0.25)); // right side is -X
-  const lArm = pivotAt(shoulder(B.LeftArm, B.LeftArm.min.x + size(B.LeftArm).x * 0.25));
+  // Joints from the arm's own vertices (A-pose arms hang at an angle, so box corners miss the shoulder and hand):
+  // shoulder = centre of the top 8% of the arm, hand = centre of the bottom 8%
+  const band = (mesh, b, top) => {
+    const pos = mesh.geometry.attributes.position; const v = new THREE.Vector3(); const acc = new THREE.Vector3(); let n = 0;
+    const h = size(b).y; const step = Math.max(1, Math.floor(pos.count / 6000));
+    for (let i = 0; i < pos.count; i += step) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+      if (top ? v.y > b.max.y - h * 0.08 : v.y < b.min.y + h * 0.08) { acc.add(v); n++; }
+    }
+    return n ? acc.divideScalar(n) : ctr(b);
+  };
+  const shoulder = (name) => band(parts[name], B[name], true).setY(B[name].max.y - size(B[name]).y * 0.06);
+  const rArm = pivotAt(shoulder('RightArm')); // right side is -X
+  const lArm = pivotAt(shoulder('LeftArm'));
   const hip = (b) => new THREE.Vector3(ctr(b).x, b.max.y - size(b).y * 0.05, ctr(b).z);
   const rLeg = pivotAt(hip(B.RightLeg));
   const lLeg = pivotAt(hip(B.LeftLeg));
 
   // Arm rest direction (shoulder -> hand) and length, measured before anything moves
-  const hand = (b) => new THREE.Vector3(ctr(b).x, b.min.y, ctr(b).z);
-  const restR = hand(B.RightArm).sub(rArm.position); const lenR = restR.length(); restR.normalize();
-  const restL = hand(B.LeftArm).sub(lArm.position); const lenL = restL.length(); restL.normalize();
+  const hand = (name) => band(parts[name], B[name], false);
+  const restR = hand('RightArm').sub(rArm.position); const lenR = restR.length(); restR.normalize();
+  const restL = hand('LeftArm').sub(lArm.position); const lenL = restL.length(); restL.normalize();
 
   waist.attach(parts.Torso); neck.attach(parts.Head);
   rArm.attach(parts.RightArm); lArm.attach(parts.LeftArm);
+  // Each Hi3D arm is one rigid piece: cut it at the elbow so the arm can bend (two-bone IK in animateRig)
+  const rElbow = splitArm(rArm, parts.RightArm, restR, lenR);
+  const lElbow = splitArm(lArm, parts.LeftArm, restL, lenL);
   rLeg.attach(parts.RightLeg); lLeg.attach(parts.LeftLeg);
   waist.attach(neck); waist.attach(rArm); waist.attach(lArm); // upper body follows the waist
-  return { root, waist, neck, rArm, lArm, rLeg, lLeg, restR, restL, lenR, lenL, legLen: size(B.RightLeg).y, head: parts.Head, headH: size(B.Head).y, headTop: size(B.Head).y * 0.9 }; // neck joint sits 10% up the head part
+  return { root, waist, neck, rArm, lArm, rElbow, lElbow, rLeg, lLeg, restR, restL, lenR, lenL, legLen: size(B.RightLeg).y, head: parts.Head, headH: size(B.Head).y, headTop: size(B.Head).y * 0.9 }; // neck joint sits 10% up the head part
+}
+
+// Elbow sits ELBOW_K of the way from shoulder to hand. Triangles near the cut go into both halves (overlap), so
+// no gap opens when the elbow bends. Both halves share the vertex buffers; only the index differs.
+const ELBOW_K = 0.47;
+function splitArm(pivot, part, restDir, len) {
+  part.updateMatrix();
+  const g = part.geometry; const pos = g.attributes.position; const v = new THREE.Vector3();
+  const tt = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) tt[i] = v.fromBufferAttribute(pos, i).applyMatrix4(part.matrix).dot(restDir) / len;
+  const idx = g.index ? g.index.array : null; const n = idx ? idx.length : pos.count;
+  const up = []; const lo = [];
+  for (let i = 0; i < n; i += 3) {
+    const a = idx ? idx[i] : i; const b = idx ? idx[i + 1] : i + 1; const c = idx ? idx[i + 2] : i + 2;
+    const t = (tt[a] + tt[b] + tt[c]) / 3;
+    if (t < ELBOW_K + 0.04) up.push(a, b, c);
+    if (t > ELBOW_K - 0.04) lo.push(a, b, c);
+  }
+  const sub = (list) => {
+    const ng = new THREE.BufferGeometry();
+    for (const [name, attr] of Object.entries(g.attributes)) ng.setAttribute(name, attr);
+    ng.setIndex(list); ng.boundingSphere = g.boundingSphere?.clone() || null; ng.boundingBox = g.boundingBox?.clone() || null;
+    return ng;
+  };
+  part.geometry = sub(up);
+  const elbow = new THREE.Group();
+  elbow.position.copy(restDir).multiplyScalar(len * ELBOW_K);
+  pivot.add(elbow);
+  const fore = new THREE.Mesh(sub(lo), part.material);
+  fore.name = `${part.name}Lower`;
+  fore.position.copy(part.position).sub(elbow.position); fore.quaternion.copy(part.quaternion); fore.scale.copy(part.scale);
+  elbow.add(fore);
+  return elbow;
 }
 
 const _v1 = new THREE.Vector3(); const _v2 = new THREE.Vector3(); const _q = new THREE.Quaternion();
@@ -486,6 +533,24 @@ function aimArm(pivot, restDir, len, target) {
   const local = _v2.copy(dir).applyQuaternion(_q);
   pivot.quaternion.setFromUnitVectors(restDir, local);
   return s.addScaledVector(dir, len);
+}
+
+// Two-bone IK: shoulder pivot + elbow. The elbow bends toward `pole` (world point). Returns the hand (world).
+function reachArm(pivot, elbow, restDir, len, target, pole) {
+  const a = len * ELBOW_K; const b = len - a;
+  const S = pivot.getWorldPosition(new THREE.Vector3());
+  const toT = target.clone().sub(S);
+  const dist = Math.min(Math.max(toT.length(), 1e-3), (a + b) * 0.999);
+  const dir = toT.normalize();
+  const cosA = (a * a + dist * dist - b * b) / (2 * a * dist);
+  const alpha = Math.acos(Math.min(1, Math.max(-1, cosA)));
+  const pv = pole.clone().sub(S);
+  const perp = pv.sub(dir.clone().multiplyScalar(pv.dot(dir)));
+  if (perp.lengthSq() < 1e-8) perp.set(0, -1, 0); perp.normalize();
+  const E = S.clone().addScaledVector(dir, Math.cos(alpha) * a).addScaledVector(perp, Math.sin(alpha) * a);
+  aimArm(pivot, restDir, a, E);
+  pivot.updateMatrixWorld(true);
+  return aimArm(elbow, restDir, b, S.addScaledVector(dir, dist));
 }
 
 function animateRig(f, c, dt) {
@@ -510,11 +575,14 @@ function animateRig(f, c, dt) {
   // Arms: sword hand reaches for the sword pose, off hand joins it lower on the grip
   f.body.updateMatrixWorld(true);
   const target = f.swordPivot.getWorldPosition(new THREE.Vector3());
-  const handR = aimArm(R.rArm, R.restR, R.lenR, target);
+  // Elbows bend down, back and a little outward (body frame: +Z = toward the opponent, sword hand = -X)
+  const pole = (pivot, side) => pivot.getWorldPosition(new THREE.Vector3())
+    .add(new THREE.Vector3(side * 0.45, -1, -0.75).transformDirection(f.body.matrixWorld));
+  const handR = R.rElbow ? reachArm(R.rArm, R.rElbow, R.restR, R.lenR, target, pole(R.rArm, -1)) : aimArm(R.rArm, R.restR, R.lenR, target);
   f.swordPivot.position.copy(f.body.worldToLocal(handR.clone()));
   f.swordPivot.updateMatrixWorld(true);
   const grip = f.swordHolder.localToWorld(new THREE.Vector3(0, -0.02, 0));
-  aimArm(R.lArm, R.restL, R.lenL, grip);
+  if (R.lElbow) reachArm(R.lArm, R.lElbow, R.restL, R.lenL, grip, pole(R.lArm, 1)); else aimArm(R.lArm, R.restL, R.lenL, grip);
 }
 
 function flash(f, color, ms = 110) {
