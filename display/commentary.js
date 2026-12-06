@@ -3,7 +3,7 @@
 // excited CASTER for play-by-play. Each line was generated with its own delivery (hype / big / tense / calm).
 // shared/config.json -> "commentary": "off" | "announcer" | "full".
 
-import { routeVoice } from './audio.js';
+import { routeVoice, duckMusic } from './audio.js';
 
 const V = Date.now(); // bust the browser cache so regenerated clips are picked up
 let enabled = false;   // needs one user gesture (browser autoplay rules)
@@ -53,8 +53,9 @@ function say(event, priority = 1) {
   a.volume = kind === 'announcer' ? 1 : 0.95;
   current = { audio: a, priority, start: now };
   lastSpoke = now;
-  a.onended = () => { if (current?.audio === a) current = null; };
-  a.play().catch(() => {});
+  duckMusic(true);
+  a.onended = () => { if (current?.audio === a) { current = null; duckMusic(false); } };
+  a.play().catch(() => duckMusic(false));
 }
 const later = (ms, event, priority) => setTimeout(() => say(event, priority), ms);
 

@@ -1,8 +1,7 @@
-// Synthesized SFX (no audio files needed, no licensing issues) + optional soundtrack + announcer voice.
-// Drop a soundtrack at assets/music.mp3 and it loops automatically.
+// Synthesized SFX (no audio files needed, no licensing issues) + two music tracks + announcer voice.
+// Music: assets/music/menu.m4a (lobby, results) and assets/music/fight.m4a (rounds), crossfaded.
 let ctx = null;
 let master = null;
-let music = null;
 
 export function unlockAudio() {
   if (ctx) { ctx.resume(); return; }
@@ -11,25 +10,39 @@ export function unlockAudio() {
   master.gain.value = 0.7;
   const comp = ctx.createDynamicsCompressor();
   master.connect(comp).connect(ctx.destination);
-  startMusic();
 }
 
 export function audioReady() { return Boolean(ctx); }
 
-async function startMusic() {
-  try {
-    const head = await fetch('/assets/music.mp3', { method: 'HEAD' });
-    if (!head.ok) return;
-    music = new Audio('/assets/music.mp3');
-    music.loop = true;
-    music.volume = 0.35;
-    await music.play();
-  } catch { /* no soundtrack: fine */ }
+const MUSIC_VOL = { menu: 0.32, fight: 0.26 };
+const tracks = {};
+let want = null;
+let duck = 1;
+function track(name) {
+  if (!tracks[name]) {
+    const a = new Audio(`/assets/music/${name}.m4a`);
+    a.loop = true; a.volume = 0; a.preload = 'auto';
+    tracks[name] = a;
+  }
+  return tracks[name];
 }
-
-export function duckMusic(on) {
-  if (music) music.volume = on ? 0.15 : 0.35;
+// Crossfade to 'menu' or 'fight'. Needs a user gesture first (browser autoplay rules): call after unlockAudio().
+export function setMusic(name) {
+  if (!ctx || want === name) return;
+  want = name;
+  const a = track(name);
+  if (name === 'fight' || a.paused) { try { a.currentTime = 0; } catch { /* not loaded yet */ } }
+  a.play().catch(() => {});
 }
+// Lower the music under the announcer / commentary voice
+export function duckMusic(on) { duck = on ? 0.45 : 1; }
+setInterval(() => {
+  for (const [name, a] of Object.entries(tracks)) {
+    const target = name === want ? MUSIC_VOL[name] * duck : 0;
+    a.volume = Math.max(0, Math.min(1, a.volume + Math.sign(target - a.volume) * Math.min(0.03, Math.abs(target - a.volume))));
+    if (name !== want && a.volume === 0 && !a.paused) a.pause();
+  }
+}, 50);
 
 function noiseBuffer(sec) {
   const b = ctx.createBuffer(1, ctx.sampleRate * sec, ctx.sampleRate);
