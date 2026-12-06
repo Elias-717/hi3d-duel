@@ -415,13 +415,70 @@ async function setFighterModel(f, skinId, headUrl) {
     if (f.rig) {
       f.rig.head.visible = false;      // hide the skin's own head part
       headObj.position.y += headObj.userData.lift || 0; // neck-local: base placed so the top matches the old head
+      const neckMesh = makeNeck(headObj); // measured before parenting: coordinates are then neck-local
       f.rig.neck.add(headObj);         // the scanned head now moves with the neck
+      if (neckMesh) {
+        f.rig.neck.add(neckMesh);
+        neckMesh.material.userData.e0 = neckMesh.material.emissive.clone(); f.mats.push(neckMesh.material);
+      }
     } else {
       headObj.position.y += f.cutY - 0.04; // sit on the neck with a little overlap
       f.model.add(headObj);
     }
   }
   sfx.select();
+}
+
+// The scan is cut under the chin, and the body's own head (with its neck) is hidden, so the head would float.
+// Grow a neck: an elliptic cylinder as wide as the bottom of the scan, from inside the head down into the collar,
+// coloured with the skin at the bottom of the scan's own texture. Coordinates: the head's parent (rig neck) space.
+function makeNeck(headObj) {
+  headObj.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(headObj);
+  const h = box.max.y - box.min.y; if (!(h > 0)) return null;
+  const v = new THREE.Vector3(); let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, cx = 0, cz = 0, n = 0;
+  const uvs = []; let tex = null;
+  headObj.traverse((m) => {
+    if (!m.isMesh) return;
+    const pos = m.geometry.attributes.position; const uv = m.geometry.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+      if (v.y > box.min.y + h * 0.05) continue; // bottom band of the scan = the neck stump
+      x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z); cx += v.x; cz += v.z; n++;
+      if (uv && uvs.length < 400 && i % 3 === 0) uvs.push(uv.getX(i), uv.getY(i));
+    }
+    tex ||= [].concat(m.material).find((mt) => mt.map?.image)?.map;
+  });
+  if (!n) return null;
+  let color = new THREE.Color(0xb98a6e);
+  try {
+    const img = tex?.image; const W = img?.width, H = img?.height;
+    if (W && H && uvs.length) {
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const ctx = cv.getContext('2d', { willReadFrequently: true }); ctx.drawImage(img, 0, 0);
+      const px3 = [];
+      for (let i = 0; i < uvs.length; i += 2) {
+        const px = Math.min(W - 1, Math.max(0, Math.floor((uvs[i] % 1) * W)));
+        const py = Math.min(H - 1, Math.max(0, Math.floor(((tex.flipY ? 1 - uvs[i + 1] : uvs[i + 1]) % 1) * H)));
+        const d = ctx.getImageData(px, py, 1, 1).data; px3.push([d[0], d[1], d[2]]);
+      }
+      // Skin, not beard or hair: average the brighter half of the samples
+      px3.sort((a, c) => (c[0] + c[1] + c[2]) - (a[0] + a[1] + a[2]));
+      let r = 0, g = 0, b = 0, k = 0;
+      for (const [pr, pg, pb] of px3.slice(0, Math.max(1, Math.floor(px3.length / 2)))) { r += pr; g += pg; b += pb; k++; }
+      if (k) color = new THREE.Color().setRGB(r / k / 255, g / k / 255, b / k / 255, THREE.SRGBColorSpace);
+    }
+  } catch { /* keep the default skin tone */ }
+  const top = box.min.y + h * 0.22; const bottom = box.min.y - h * 0.22; // tucks into the head and just into the collar
+  const geo = new THREE.CylinderGeometry(0.5, 0.54, 1, 24, 1, true);
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.75, metalness: 0, side: THREE.DoubleSide });
+  const neck = new THREE.Mesh(geo, mat);
+  neck.name = 'ScanNeck';
+  // A real neck is ~60% of the jaw's width and sits behind the chin (fighters face +Z)
+  neck.scale.set((x1 - x0) * 0.62, top - bottom, (z1 - z0) * 0.58);
+  neck.position.set(cx / n, (top + bottom) / 2, cz / n - (z1 - z0) * 0.12);
+  neck.castShadow = true;
+  return neck;
 }
 
 // Hi3D Portrait busts include collar and shoulders. Find the neck automatically: slice the mesh by height, take the

@@ -52,10 +52,10 @@
     "headHeightFrac": 0.42,
     "_rigNote": "Limb-rigged bodies: the Portrait bust is cut before the neck widens into the shoulders, then fitted to the body's head height and width. Its base sits at the rig neck; headLiftFrac moves it up/down by a fraction of its fitted height.",
     "keepTopFrac": 0.9,
-    "neckShoulderRatio": 1.03,
-    "rigHeadScale": 0.95,
+    "neckShoulderRatio": 1.06,
+    "rigHeadScale": 0.88,
     "rigHeadWidthFrac": 1.05,
-    "headLiftFrac": 0.16
+    "headLiftFrac": 0.02
   },
   "rigGrip": {
     "_note": "Hand pose calibration for split-arm rigs. Finger deformation is off unless a skin is calibrated; fingerLength, curlRadius, and gripOffset are fractions of arm length.",
