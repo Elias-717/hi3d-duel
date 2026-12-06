@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { unlockAudio, sfx, setMusic } from './audio.js';
 import { t, applyI18n, toggleLang, getLang, onLang } from '/shared/i18n.js';
 import { commentary, enableCommentary, setCommentaryMode } from './commentary.js';
@@ -121,7 +122,9 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight); fitBackground();
 });
 
-scene.add(new THREE.HemisphereLight(0xffd9b8, 0x3a2238, 1.15));
+// Image-based lighting: metal (the sword) needs something to reflect, or it renders as a black stick
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.add(new THREE.HemisphereLight(0xffd9b8, 0x3a2238, 1.0));
 const rim = new THREE.DirectionalLight(0xffa860, 2.4); rim.position.set(0, 4, -5); scene.add(rim);
 const key = new THREE.DirectionalLight(0xffe2c4, 1.5); key.position.set(2.5, 3.5, 4.5); scene.add(key);
 const fill = new THREE.DirectionalLight(0x9db4ff, 0.6); fill.position.set(-3, 2, 3); scene.add(fill);
@@ -150,7 +153,10 @@ function loadGLB(url) {
       m.material = Array.isArray(m.material) ? m.material.map((x) => x.clone()) : m.material.clone();
       // Hi3D character splits paint each part with a flat ID colour (COLOR_0: blue head, yellow torso, green legs...).
       // glTF multiplies it into the texture, which tints faces blue-green. Use the texture's real colours only.
-      for (const mat of [].concat(m.material)) if (mat.vertexColors && mat.map) { mat.vertexColors = false; mat.needsUpdate = true; }
+      for (const mat of [].concat(m.material)) {
+        if (mat.vertexColors && mat.map) { mat.vertexColors = false; mat.needsUpdate = true; }
+        if ('envMapIntensity' in mat) mat.envMapIntensity = 0.45; // subtle reflections on skin and cloth
+      }
     });
     return o;
   });
@@ -326,7 +332,10 @@ function animateFighter(f, t, dt) {
   if (rigged) f.model.scale.set(1, 1 + alive * 0.008 * breathe, 1);
   else f.model.scale.set(1 + crouch * 0.15, (1 - crouch * 0.5) * (1 + alive * 0.01 * breathe), 1 + crouch * 0.15);
   f.swordPivot.position.set(c.hx, c.hy * (1 - crouch * 0.5) + alive * 0.02 * breathe, c.hz);
-  f.swordPivot.rotation.set(c.pitch, c.yaw, c.roll);
+  // Wrist leads, blade follows: the tip trails the hands' motion a little (spring velocities), clamped
+  const hv = f.vel || {};
+  const lag = (x) => Math.max(-0.35, Math.min(0.35, x));
+  f.swordPivot.rotation.set(c.pitch + lag((hv.hy || 0) * 0.05 - (hv.hz || 0) * 0.03), c.yaw + lag(-(hv.hx || 0) * 0.05), c.roll);
   if (rigged) animateRig(f, c, dt);
 
   // Face-only fighter: hide the skin's own head above cutY (plane follows the body's lean)
@@ -448,8 +457,69 @@ async function setSword(f) {
   try { s = await loadGLB('/assets/sword.glb'); } catch { s = placeholderSword(); }
   standUpright(s);
   fitHeight(s, SWORD_LEN);
+  s.traverse((m) => {
+    if (!m.isMesh) return;
+    for (const mat of [].concat(m.material)) {
+      if (!('metalness' in mat)) continue;
+      mat.metalness = Math.max(mat.metalness, 0.9); mat.roughness = Math.min(mat.roughness, 0.32); mat.envMapIntensity = 1.6;
+    }
+  });
+  // Find the crossguard (widest slice in the lower half of the sword): lead hand just below it, back hand above the pommel
+  const guardY = findGuard(s);
+  steelBlade(s, guardY + 0.02);
+  f.grip = { lead: guardY - 0.05, back: Math.max(0.035, guardY - 0.15) };
+  f.swordHolder.position.y = -f.grip.lead; // swordPivot (= lead hand) sits on the handle under the guard
   f.swordHolder.clear();
   f.swordHolder.add(s);
+}
+
+// The Hi3D texture paints the blade almost black. Everything above the guard gets polished steel; the hilt keeps
+// its texture. Same trick as the elbow split: two index lists over shared vertex buffers.
+const STEEL = { color: 0xd9dee6, metalness: 0.8, roughness: 0.3, envMapIntensity: 1.8, emissive: 0x1c2128 };
+function steelBlade(obj, cutY) {
+  obj.updateMatrixWorld(true);
+  const meshes = []; obj.traverse((m) => { if (m.isMesh) meshes.push(m); });
+  const v = new THREE.Vector3();
+  for (const m of meshes) {
+    const g = m.geometry; const pos = g.attributes.position;
+    const y = new Float32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) y[i] = v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld).y;
+    const idx = g.index ? g.index.array : null; const n = idx ? idx.length : pos.count;
+    const blade = []; const hilt = [];
+    for (let i = 0; i < n; i += 3) {
+      const a = idx ? idx[i] : i; const b = idx ? idx[i + 1] : i + 1; const c = idx ? idx[i + 2] : i + 2;
+      ((y[a] + y[b] + y[c]) / 3 > cutY ? blade : hilt).push(a, b, c);
+    }
+    if (!blade.length || !hilt.length) continue;
+    const sub = (list) => {
+      const ng = new THREE.BufferGeometry();
+      for (const [name, attr] of Object.entries(g.attributes)) ng.setAttribute(name, attr);
+      ng.setIndex(list); ng.boundingSphere = g.boundingSphere?.clone() || null; return ng;
+    };
+    m.geometry = sub(hilt);
+    // Hi3D swords ship without normals; GLTFLoader then uses flat shading, and the steel must too (or it renders black)
+    const bm = new THREE.Mesh(sub(blade), new THREE.MeshStandardMaterial({ ...STEEL, flatShading: Boolean(m.material.flatShading) || !g.attributes.normal }));
+    bm.position.copy(m.position); bm.quaternion.copy(m.quaternion); bm.scale.copy(m.scale);
+    m.parent.add(bm);
+  }
+}
+
+function findGuard(obj) {
+  obj.updateMatrixWorld(true);
+  const N = 40; const lo = new Float32Array(N).fill(Infinity); const hi = new Float32Array(N).fill(-Infinity);
+  const v = new THREE.Vector3();
+  obj.traverse((m) => {
+    if (!m.isMesh) return;
+    const pos = m.geometry.attributes.position; const step = Math.max(1, Math.floor(pos.count / 8000));
+    for (let i = 0; i < pos.count; i += step) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+      const k = Math.min(N - 1, Math.max(0, Math.floor((v.y / SWORD_LEN) * N)));
+      const w = Math.hypot(v.x, v.z); if (w < lo[k]) lo[k] = w; if (w > hi[k]) hi[k] = w;
+    }
+  });
+  let best = Math.round(N * 0.22); let bw = 0;
+  for (let k = 2; k < N * 0.5; k++) if (hi[k] > bw) { bw = hi[k]; best = k; }
+  return ((best + 0.5) / N) * SWORD_LEN;
 }
 
 // ====================================================================================
@@ -498,11 +568,14 @@ function buildRig(obj) {
   waist.attach(parts.Torso); neck.attach(parts.Head);
   rArm.attach(parts.RightArm); lArm.attach(parts.LeftArm);
   // Each Hi3D arm is one rigid piece: cut it at the elbow so the arm can bend (two-bone IK in animateRig)
+  // Thumb direction at rest: A-pose hands hang with the thumbs forward (+Z)
+  const thumbOf = (rest) => new THREE.Vector3(0, 0, 1).addScaledVector(rest, -rest.z).normalize();
+  const thumbR = thumbOf(restR); const thumbL = thumbOf(restL);
   const rElbow = splitArm(rArm, parts.RightArm, restR, lenR);
   const lElbow = splitArm(lArm, parts.LeftArm, restL, lenL);
   rLeg.attach(parts.RightLeg); lLeg.attach(parts.LeftLeg);
   waist.attach(neck); waist.attach(rArm); waist.attach(lArm); // upper body follows the waist
-  return { root, waist, neck, rArm, lArm, rElbow, lElbow, rLeg, lLeg, restR, restL, lenR, lenL, legLen: size(B.RightLeg).y, head: parts.Head, headH: size(B.Head).y, headTop: size(B.Head).y * 0.9 }; // neck joint sits 10% up the head part
+  return { root, waist, neck, rArm, lArm, rElbow, lElbow, thumbR, thumbL, rLeg, lLeg, restR, restL, lenR, lenL, legLen: size(B.RightLeg).y, head: parts.Head, headH: size(B.Head).y, headTop: size(B.Head).y * 0.9 }; // neck joint sits 10% up the head part
 }
 
 // Elbow sits ELBOW_K of the way from shoulder to hand. Triangles near the cut go into both halves (overlap), so
@@ -552,8 +625,9 @@ function aimArm(pivot, restDir, len, target) {
 }
 
 // Two-bone IK: shoulder pivot + elbow. The elbow bends toward `pole` (world point). Returns the hand (world).
-function reachArm(pivot, elbow, restDir, len, target, pole) {
-  const a = len * ELBOW_K; const b = len - a;
+// palmK: the arm length is measured to the middle of the hand; the palm (where the handle goes) is a little shorter
+function reachArm(pivot, elbow, restDir, len, target, pole, palmK = 0.92) {
+  const a = len * ELBOW_K; const b = len * palmK - a;
   const S = pivot.getWorldPosition(new THREE.Vector3());
   const toT = target.clone().sub(S);
   const dist = Math.min(Math.max(toT.length(), 1e-3), (a + b) * 0.999);
@@ -567,6 +641,19 @@ function reachArm(pivot, elbow, restDir, len, target, pole) {
   aimArm(pivot, restDir, a, E);
   pivot.updateMatrixWorld(true);
   return aimArm(elbow, restDir, b, S.addScaledVector(dir, dist));
+}
+
+// Wrist: turn the forearm about its own axis so the thumb points up the blade (hammer grip around the handle)
+const _qT = new THREE.Quaternion();
+function gripTwist(elbow, restDir, thumbRest, bladeDir) {
+  elbow.getWorldQuaternion(_qT);
+  const F = restDir.clone().applyQuaternion(_qT);
+  const T = thumbRest.clone().applyQuaternion(_qT); T.addScaledVector(F, -T.dot(F));
+  const D = bladeDir.clone().addScaledVector(F, -bladeDir.dot(F));
+  if (D.lengthSq() < 1e-4 || T.lengthSq() < 1e-6) return;
+  T.normalize(); D.normalize();
+  const ang = Math.atan2(T.clone().cross(D).dot(F), T.dot(D));
+  elbow.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(restDir, ang));
 }
 
 function animateRig(f, c, dt) {
@@ -597,8 +684,11 @@ function animateRig(f, c, dt) {
   const handR = R.rElbow ? reachArm(R.rArm, R.rElbow, R.restR, R.lenR, target, pole(R.rArm, -1)) : aimArm(R.rArm, R.restR, R.lenR, target);
   f.swordPivot.position.copy(f.body.worldToLocal(handR.clone()));
   f.swordPivot.updateMatrixWorld(true);
-  const grip = f.swordHolder.localToWorld(new THREE.Vector3(0, 0.02, 0)); // off hand just above the pommel, below the lead hand
-  if (R.lElbow) reachArm(R.lArm, R.lElbow, R.restL, R.lenL, grip, pole(R.lArm, 1)); else aimArm(R.lArm, R.restL, R.lenL, grip);
+  const blade = new THREE.Vector3(0, 1, 0).transformDirection(f.swordHolder.matrixWorld);
+  if (R.rElbow) gripTwist(R.rElbow, R.restR, R.thumbR, blade);
+  const grip = f.swordHolder.localToWorld(new THREE.Vector3(0, f.grip?.back ?? 0.03, 0)); // back hand above the pommel
+  if (R.lElbow) { reachArm(R.lArm, R.lElbow, R.restL, R.lenL, grip, pole(R.lArm, 1)); R.lArm.updateMatrixWorld(true); gripTwist(R.lElbow, R.restL, R.thumbL, blade); }
+  else aimArm(R.lArm, R.restL, R.lenL, grip);
 }
 
 function flash(f, color, ms = 110) {
