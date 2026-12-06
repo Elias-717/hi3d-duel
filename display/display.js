@@ -198,22 +198,31 @@ const H = 1.8;
 const SWORD_LEN = 0.9;
 const BODY0 = { lean: 0, twist: 0, crouch: 0, lunge: 0, sway: 0 };
 const KEYS = ['hx', 'hy', 'hz', 'pitch', 'yaw', 'roll', 'lean', 'twist', 'crouch', 'lunge', 'sway'];
-const pose = (o) => ({ hx: -0.22, hy: 1.0, hz: 0.38, pitch: 0.55, yaw: 0, roll: 0.15, ...BODY0, ...o });
+// Default = chudan-no-kamae (kendo middle guard): hands a fist in front of the belly, tip toward the opponent's throat
+const pose = (o) => ({ hx: -0.1, hy: 1.02, hz: 0.36, pitch: 0.85, yaw: 0, roll: 0.05, ...BODY0, ...o });
 
+// Guards (tilt): high = overhead block with the blade flat (readable on screen), mid = chudan, low = gedan (tip at knee height)
 const GUARD = {
-  high: pose({ hy: 1.6, hz: 0.28, pitch: -0.15, roll: 1.35, lean: -0.04 }),
+  high: pose({ hx: -0.08, hy: 1.62, hz: 0.26, pitch: -0.1, roll: 1.4, lean: -0.04 }),
   mid: pose({}),
-  low: pose({ hy: 0.62, hz: 0.36, pitch: 2.35, crouch: 0.1, lean: 0.08 }),
+  low: pose({ hx: -0.1, hy: 0.82, hz: 0.34, pitch: 2.1, crouch: 0.08, lean: 0.07 }),
 };
+// Attacks in three phases: anticipation (WINDUP) -> cut (STRIKE) -> follow-through past the target (FOLLOW),
+// then the springs settle back into guard. high = men (overhead cut), mid = do (horizontal cut), low = rising sweep.
 const WINDUP = {
-  high: pose({ hx: -0.2, hy: 1.75, hz: -0.05, pitch: -2.3, roll: 0, lean: -0.12, twist: -0.15, crouch: 0.02, lunge: -0.1 }),
-  mid: pose({ hx: -0.3, hy: 1.15, hz: 0.05, pitch: 0, yaw: -1.1, roll: 1.57, twist: -0.45, lean: -0.05, lunge: -0.1, crouch: 0.03 }),
-  low: pose({ hx: -0.25, hy: 0.6, hz: 0.0, pitch: -2.5, roll: 0, crouch: 0.16, lean: 0.12, twist: -0.2, lunge: -0.08 }),
+  high: pose({ hx: -0.06, hy: 1.78, hz: 0.02, pitch: -2.2, roll: 0, lean: -0.12, twist: -0.12, crouch: 0.02, lunge: -0.12 }),
+  mid: pose({ hx: -0.32, hy: 1.22, hz: 0.06, pitch: 0, yaw: -1.2, roll: 1.57, twist: -0.5, lean: -0.05, lunge: -0.1, crouch: 0.04 }),
+  low: pose({ hx: -0.26, hy: 0.72, hz: 0.02, pitch: -2.4, roll: 0, crouch: 0.16, lean: 0.12, twist: -0.25, lunge: -0.08 }),
 };
 const STRIKE = {
-  high: pose({ hx: -0.12, hy: 1.25, hz: 0.5, pitch: 1.75, roll: 0, lean: 0.28, twist: 0.1, crouch: 0.08, lunge: 0.55, noWrap: true }),
-  mid: pose({ hx: -0.1, hy: 1.1, hz: 0.5, pitch: 0, yaw: 1.35, roll: 1.57, lean: 0.15, twist: 0.45, crouch: 0.03, lunge: 0.55, noWrap: true }),
-  low: pose({ hx: -0.15, hy: 0.55, hz: 0.45, pitch: -4.35, roll: 0, lean: 0.2, twist: 0.15, crouch: 0.2, lunge: 0.55, noWrap: true }),
+  high: pose({ hx: -0.06, hy: 1.32, hz: 0.56, pitch: 1.6, roll: 0, lean: 0.26, twist: 0.08, crouch: 0.08, lunge: 0.55, noWrap: true }),
+  mid: pose({ hx: -0.04, hy: 1.12, hz: 0.52, pitch: 0, yaw: 1.3, roll: 1.57, lean: 0.15, twist: 0.45, crouch: 0.04, lunge: 0.55, noWrap: true }),
+  low: pose({ hx: -0.12, hy: 0.62, hz: 0.48, pitch: -4.3, roll: 0, lean: 0.2, twist: 0.15, crouch: 0.2, lunge: 0.55, noWrap: true }),
+};
+const FOLLOW = {
+  high: pose({ hx: -0.06, hy: 1.02, hz: 0.5, pitch: 2.25, roll: 0, lean: 0.3, twist: 0.04, crouch: 0.1, lunge: 0.45, noWrap: true }),
+  mid: pose({ hx: 0.16, hy: 1.08, hz: 0.38, pitch: 0.1, yaw: 2.1, roll: 1.57, lean: 0.12, twist: 0.6, crouch: 0.05, lunge: 0.4, noWrap: true }),
+  low: pose({ hx: -0.08, hy: 0.9, hz: 0.5, pitch: -4.95, roll: 0, lean: 0.12, twist: 0.2, crouch: 0.12, lunge: 0.4, noWrap: true }),
 };
 const KO_POSE = pose({ hy: 0.35, hz: 0.25, pitch: 2.8, lean: -1.5, lunge: -0.45, sway: 0.2 });
 const WIN_POSE = pose({ hx: -0.15, hy: 1.95, hz: 0.12, pitch: -0.1, roll: 0, lean: -0.1 });
@@ -265,7 +274,14 @@ function kick(f, impulses, knock = 0) {
 function animateFighter(f, t, dt) {
   const now = performance.now();
   if (f.action && now > f.action.until) f.action = null;
-  const target = f.action ? f.action.pose : f.ko ? KO_POSE : f.win ? WIN_POSE : GUARD[f.guard];
+  let target = f.action ? f.action.pose : f.ko ? KO_POSE : f.win ? WIN_POSE : GUARD[f.guard];
+  // Seme (sword pressure) in guard: the tip draws small circles and the hands breathe, so nobody freezes
+  if (!f.action && !f.ko && !f.win) {
+    const ph = f.phase;
+    target = { ...target,
+      hx: target.hx + Math.sin(t * 1.6 + ph) * 0.012, hy: target.hy + Math.sin(t * 2.4 + ph) * 0.012, hz: target.hz + Math.sin(t * 1.1 + ph) * 0.022,
+      pitch: target.pitch + Math.sin(t * 1.9 + ph * 1.3) * 0.07, yaw: target.yaw + Math.cos(t * 1.9 + ph * 1.3) * 0.06 };
+  }
   const speed = f.action ? f.action.speed : f.ko ? 4 : 11;
   if (!target.noWrap) { // take the short way back after a full swing
     const d = target.pitch - f.cur.pitch;
@@ -581,7 +597,7 @@ function animateRig(f, c, dt) {
   const handR = R.rElbow ? reachArm(R.rArm, R.rElbow, R.restR, R.lenR, target, pole(R.rArm, -1)) : aimArm(R.rArm, R.restR, R.lenR, target);
   f.swordPivot.position.copy(f.body.worldToLocal(handR.clone()));
   f.swordPivot.updateMatrixWorld(true);
-  const grip = f.swordHolder.localToWorld(new THREE.Vector3(0, -0.02, 0));
+  const grip = f.swordHolder.localToWorld(new THREE.Vector3(0, 0.02, 0)); // off hand just above the pommel, below the lead hand
   if (R.lElbow) reachArm(R.lArm, R.lElbow, R.restL, R.lenL, grip, pole(R.lArm, 1)); else aimArm(R.lArm, R.restL, R.lenL, grip);
 }
 
@@ -918,13 +934,14 @@ socket.on('guard', ({ slot, zone }) => {
 // An attack shows a readable wind-up at its height first, then the swing.
 socket.on('strike', ({ slot, zone, power }) => {
   const f = fighters[slot]; if (!f) return;
-  play(f, WINDUP[zone], 280, 11);
+  play(f, WINDUP[zone], 280, 10);
   telegraph(f, zone);
   commentary.strikeStart({ slot, power });
   if (power) { callout(t('d.power'), '', 700); ring(f.body.localToWorld(new THREE.Vector3(0, 1.1, 0)), 0xffcf4a); }
   setTimeout(() => {
-    play(f, STRIKE[zone], 330, 26);
-    f.trail.until = performance.now() + 260;
+    play(f, STRIKE[zone], 170, 30);
+    setTimeout(() => { if (f.action?.pose === STRIKE[zone]) play(f, FOLLOW[zone], 230, 13); }, 170);
+    f.trail.until = performance.now() + 380;
     sfx.whoosh(power);
   }, 280);
 });
