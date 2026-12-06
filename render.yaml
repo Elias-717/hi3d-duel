@@ -1,0 +1,18 @@
+# One-click deploy on Render (render.com → New → Blueprint → pick this repo).
+# Render serves it over HTTPS, so phones get motion sensors without a tunnel.
+services:
+  - type: web
+    name: duelicious
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /display/
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Optional: face scan (Hi3D Portrait). Without them the game still works with the body skins.
+      - key: HI3D_ACCESS_KEY
+        sync: false
+      - key: HI3D_SECRET_KEY
+        sync: false
