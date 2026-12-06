@@ -20,9 +20,49 @@ let code = null;
 const unlock = () => { unlockAudio(); enableCommentary(); $('#sound').classList.add('hidden'); setMusic(musicFor(room?.phase)); };
 const musicFor = (phase) => (['countdown', 'fight', 'roundEnd'].includes(phase) ? 'fight' : 'menu');
 
+// ====================================================================================
+// Laptop views in the lobby: 'menu' (main menu) -> 'select' (join + character select)
+// ====================================================================================
+let view = 'menu';
+let menuIdx = 0;
+function applyView() {
+  const lobby = !room || room.phase === 'lobby';
+  $('#menu').classList.toggle('hidden', !(lobby && view === 'menu'));
+  $('#lobby').classList.toggle('hidden', !(lobby && view === 'select'));
+  $('#langBtn').classList.toggle('hidden', !((lobby && view === 'select') || room?.phase === 'matchEnd'));
+}
+function setView(v) { view = v; closeSheet(); applyView(); if (v === 'select' && room) renderLobby(); }
+function markMenu() { document.querySelectorAll('#menuList li').forEach((li, i) => li.classList.toggle('on', i === menuIdx)); }
+function sheet(html) { $('#sheetBody').innerHTML = html; $('#sheet').classList.remove('hidden'); }
+function closeSheet() { $('#sheet').classList.add('hidden'); }
+function menuAct(act) {
+  sfx.select();
+  if (act === 'versus') setView('select');
+  else if (act === 'lang') toggleLang();
+  else if (act === 'how') sheet(`<h3>${t('d.menu.how')}</h3>${t('d.howBody')}`);
+  else if (act === 'privacy') sheet(`<h3>${t('d.menu.privacy')}</h3>${t('privacy.body')}`);
+  else if (act === 'credits') sheet(`<h3>${t('d.menu.credits')}</h3>${t('d.creditsBody')}`);
+}
+document.querySelectorAll('#menuList li').forEach((li, i) => {
+  li.addEventListener('mouseenter', () => { menuIdx = i; markMenu(); });
+  li.addEventListener('click', () => { menuIdx = i; markMenu(); menuAct(li.dataset.act); });
+});
+$('#sheet').addEventListener('click', closeSheet);
+addEventListener('keydown', (e) => {
+  if (!$('#sheet').classList.contains('hidden')) { if (['Escape', 'Enter', 'Backspace'].includes(e.key)) closeSheet(); return; }
+  if (room && room.phase !== 'lobby') return;
+  const items = document.querySelectorAll('#menuList li');
+  if (view === 'menu') {
+    if (e.key === 'ArrowDown') { menuIdx = (menuIdx + 1) % items.length; markMenu(); sfx.beep(false); }
+    if (e.key === 'ArrowUp') { menuIdx = (menuIdx + items.length - 1) % items.length; markMenu(); sfx.beep(false); }
+    if (e.key === 'Enter' || e.key === ' ') menuAct(items[menuIdx].dataset.act);
+  } else if (e.key === 'Escape' || e.key === 'Backspace') setView('menu');
+});
+markMenu();
+
 // Language: EN / BM button (top right) or the L key
 let publicUrl = '';
-function langLabel() { $('#langBtn').textContent = t('d.lang'); }
+function langLabel() { $('#langBtn').textContent = t('d.lang'); $('#menuLang').textContent = getLang() === 'en' ? 'ENGLISH' : 'BAHASA MELAYU'; }
 $('#langBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleLang(); });
 addEventListener('keydown', (e) => { if (e.key === 'l' || e.key === 'L') toggleLang(); });
 onLang(() => { langLabel(); if (room) { if (room.phase === 'lobby') renderLobby(); renderHudStatic(); } });
@@ -48,6 +88,10 @@ const camera = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 0.1, 10
 // Close, low fighting-game camera: fighters fill most of the frame height
 const CAM_BASE = new THREE.Vector3(0, 1.2, 4.3);
 const CAM_LOOK = new THREE.Vector3(0, 1.05, 0);
+// Lobby cameras: main menu close-up (fighters on the right half) and the character-select wide shot
+const CAM_MENU = { pos: new THREE.Vector3(-0.15, 1.42, 2.35), look: new THREE.Vector3(0.95, 1.32, 0) };
+const CAM_SEL = { pos: new THREE.Vector3(0, 1.05, 3.7), look: new THREE.Vector3(0, 0.98, 0) };
+const MENU_SPOT = { P1: { x: 0.72, z: 0.55, ry: -0.35 }, P2: { x: 1.75, z: -0.7, ry: -0.6 } };
 camera.position.copy(CAM_BASE);
 
 // Stage backdrops (Hi3D text-to-image), switched live from the phones' stage select
@@ -240,8 +284,13 @@ function animateFighter(f, t, dt) {
   const vx = dt > 0 ? (drift - (f.drift ?? drift)) / dt : 0; f.drift = drift;
   f.knock = damp(f.knock || 0, 0, 3.2, dt);
   // Lobby: stand nearer the centre so the player cards at the screen edges don't cover the fighters
-  f.spread = damp(f.spread ?? 1, room && room.phase === 'lobby' ? 0.5 : 1, 3, dt);
-  f.root.position.x = f.baseX * f.spread + f.facing * (drift - f.knock);
+  // Lobby staging: menu = both fighters in a close-up on the right; select = P1 far left, P2 far right
+  const lob = !room || room.phase === 'lobby';
+  const stage = lob ? (view === 'menu' ? MENU_SPOT[f.slot] : { x: f.baseX * 1.14, z: 0 }) : { x: f.baseX, z: 0 };
+  f.posX = damp(f.posX ?? stage.x, stage.x, 3, dt); f.posZ = damp(f.posZ ?? stage.z, stage.z, 3, dt);
+  f.root.position.x = f.posX + f.facing * (drift - f.knock);
+  f.root.position.z = f.posZ;
+  f.root.visible = !(lob && view === 'select' && room && !room.slots?.[f.slot]?.joined);
   const moving = Math.min(1, Math.abs(vx) * 5 + f.knock * 3);
   f.stride = (f.stride || 0) + dt * (4 + Math.abs(vx) * 30) * (moving > 0.05 ? 1 : 0);
   f.legSwing = Math.sin(f.stride) * 0.32 * moving;
@@ -272,7 +321,7 @@ function animateFighter(f, t, dt) {
     f.clipPlane.setFromNormalAndCoplanarPoint(n, p);
   }
   // Turn toward the camera in the lobby (character-select feel), face the opponent in a match
-  const faceTarget = room && room.phase !== 'lobby' ? f.facing * Math.PI / 2 : f.facing * 0.55;
+  const faceTarget = room && room.phase !== 'lobby' ? f.facing * Math.PI / 2 : view === 'menu' ? MENU_SPOT[f.slot].ry : f.facing * 0.38;
   f.root.rotation.y = damp(f.root.rotation.y, faceTarget, 4, dt);
 }
 
@@ -618,8 +667,10 @@ renderer.setAnimationLoop(() => {
   // Camera: slow drift, shake, KO push-in
   shakeAmt = damp(shakeAmt, 0, 6, realDt);
   const drift = new THREE.Vector3(Math.sin(simT * 0.25) * 0.15, Math.sin(simT * 0.33) * 0.05, 0);
-  const goal = CAM_BASE.clone().add(drift);
-  const look = CAM_LOOK.clone();
+  const inLobby = !room || room.phase === 'lobby';
+  const cam = inLobby ? (view === 'menu' ? CAM_MENU : CAM_SEL) : { pos: CAM_BASE, look: CAM_LOOK };
+  const goal = cam.pos.clone().add(drift.multiplyScalar(inLobby ? 0.4 : 1));
+  const look = cam.look.clone();
   if (camFocus) { goal.lerp(new THREE.Vector3(camFocus.x * 0.6, 1.2, 3.6), 0.6); look.lerp(camFocus, 0.5); }
   camera.position.lerp(goal, 1 - Math.exp(-3 * realDt));
   camera.position.x += (Math.random() - 0.5) * shakeAmt; camera.position.y += (Math.random() - 0.5) * shakeAmt;
@@ -636,6 +687,7 @@ function renderLobby() {
     const card = $(`#card${slot}`);
     const label = t(slot === 'P1' ? 'd.p1' : 'd.p2');
     if (!st.joined) {
+      card.className = `card ${slot.toLowerCase()}`;
       card.innerHTML = `<h3>${label}</h3><div class="meta">${t('d.scan')}</div><img class="qr" src="/qr/${code}/${slot}" alt="${label} QR" />
         <div class="url">${t('d.orCode', { url: esc(`${publicUrl.replace(/^https?:\/\//, '')}/phone`) })}</div>
         <div class="code">${code.replace(/(\d{3})(\d{3})/, '$1 $2')}</div><span class="badge">${t('d.waiting')}</span>`;
@@ -649,11 +701,17 @@ function renderLobby() {
     } else if (g?.state === 'done' && st.head) scan = `<div class="meta">${t('d.scanned')}</div>`;
     else if (g?.state === 'failed') scan = `<div class="meta">${t('d.scanFail')}</div>`;
     else scan = `<div class="meta">${t(['name', 'fighter', 'stage', 'ready'].includes(st.step) ? `d.step.${st.step}` : 'd.step.other')}</div>`;
-    card.innerHTML = `<h3>${label}</h3>
-      <div class="row"><img class="face" src="${esc(g?.photo || skinOf(slot)?.thumb)}" alt="" />
-        <div><div class="who">${esc(nameOf(slot))}</div><div class="meta">${esc(skinOf(slot)?.name)}</div></div></div>
+    card.className = `card ${slot.toLowerCase()} joined`;
+    card.innerHTML = `<div class="row">${g?.photo ? `<img class="face" src="${esc(g.photo)}" alt="" />` : ''}
+        <div><h3>${esc(nameOf(slot))}</h3><div class="meta">${label} · ${esc(skinOf(slot)?.name)}</div></div></div>
       ${scan}<span class="badge ${st.ready ? 'ready' : ''}">${st.ready ? t('d.ready') : t('d.notReady')}</span>`;
   }
+  // Big outlined names behind the fighters, roster with P1 / P2 cursors
+  for (const slot of SLOTS) $(`#name${slot}`).textContent = room.slots[slot].joined ? (skinOf(slot)?.name || '') : '';
+  $('#roster').innerHTML = skins.map((k) => {
+    const on = SLOTS.filter((s) => room.slots[s].joined && room.slots[s].skin === k.id);
+    return `<div class="r ${on.map((s) => s.toLowerCase()).join(' ')}" style="background-image:url('${esc(k.thumb)}')">${on.map((s) => `<i class="${s.toLowerCase()}">${s}</i>`).join('')}<span>${esc(k.name)}</span></div>`;
+  }).join('');
   const stg = stages.find((s) => s.id === room.stage);
   $('#stageTag').innerHTML = `${t('d.stage')} <b>${room.stagePick === 'random' ? t('random') : esc(stg?.name || '')}</b>`;
 }
@@ -702,8 +760,8 @@ function showResults() {
 
 let lastPhase = null;
 function onPhase(prev, phase) {
-  $('#lobby').classList.toggle('hidden', phase !== 'lobby');
-  $('#langBtn').classList.toggle('hidden', phase !== 'lobby' && phase !== 'matchEnd');
+  if (phase === 'lobby' && prev && prev !== 'lobby') view = 'select'; // back from a match: straight to select
+  applyView();
   $('#sound').style.visibility = phase === 'lobby' ? '' : 'hidden';
   $('#hud').classList.toggle('hidden', phase === 'lobby');
   $('#footer').classList.toggle('hidden', phase === 'lobby' || phase === 'matchEnd');
@@ -737,6 +795,7 @@ function onPhase(prev, phase) {
 socket.emit('display:create', (res) => {
   code = res.code; cfg = res.config; skins = res.skins; stages = res.stages; publicUrl = res.publicUrl || location.origin;
   $('#roomCode').textContent = code.replace(/(\d{3})(\d{3})/, '$1 $2');
+  $('#menuCode').textContent = $('#roomCode').textContent;
   setCommentaryMode(cfg.commentary || 'announcer');
   for (const s of SLOTS) {
     fighters[s] = makeFighter(s);
@@ -760,7 +819,7 @@ function applyRoom(r) {
 socket.on('room', applyRoom);
 socket.on('room:closed', () => location.reload());
 
-socket.on('player:joined', () => sfx.select());
+socket.on('player:joined', () => { sfx.select(); if (view === 'menu') setView('select'); });
 
 socket.on('state', (s) => {
   if (room?.phase === 'fight') commentary.state(s);

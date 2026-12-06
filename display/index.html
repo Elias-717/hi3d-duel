@@ -101,7 +101,7 @@
     #footer { position: fixed; bottom: 12px; left: 24px; right: 24px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; font-size: 14px; letter-spacing: .25em; text-shadow: 0 2px 6px #000; }
     #footer .p1, #footer .p2 { font-family: 'Teko'; font-size: 30px; letter-spacing: .08em; color: var(--accent); }
     #mode { opacity: .85; }
-    #sound { position: fixed; top: 20px; left: 22px; font-size: 12px; letter-spacing: .2em; opacity: .8; pointer-events: none; padding: 4px 10px; border: 1px dashed var(--line); animation: pulse .8s infinite alternate; }
+    #sound { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 30; font-size: 12px; letter-spacing: .2em; opacity: .8; pointer-events: none; padding: 4px 10px; border: 1px dashed var(--line); animation: pulse .8s infinite alternate; }
 
     /* ---------- VS splash ---------- */
     #vs { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
@@ -132,7 +132,59 @@
     .card .code { font-family: 'Teko'; font-size: 40px; letter-spacing: .14em; color: var(--gold); line-height: 1; }
     .card .url { font-size: 12px; opacity: .85; word-break: break-all; }
     #privacyLine { text-align: center; font-size: 12px; letter-spacing: .08em; opacity: .6; margin-top: 8px; }
-    #langBtn { position: fixed; top: 16px; right: 18px; z-index: 40; font-family: 'Teko'; font-size: 20px; letter-spacing: .12em; color: var(--ink); background: var(--glass); border: 1px solid var(--line); padding: 2px 14px; cursor: pointer; }
+    #langBtn { position: fixed; bottom: 16px; left: 18px; z-index: 40; font-family: 'Teko'; font-size: 20px; letter-spacing: .12em; color: var(--ink); background: var(--glass); border: 1px solid var(--line); padding: 2px 14px; cursor: pointer; }
+
+    /* ---------- Main menu ---------- */
+    #menu { position: fixed; inset: 0; z-index: 5; }
+    #menu .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(4,6,12,.96) 0%, rgba(4,6,12,.86) 26%, rgba(4,6,12,.25) 52%, rgba(4,6,12,.05) 70%), radial-gradient(ellipse at 70% 40%, transparent 30%, rgba(0,0,0,.6) 100%); pointer-events: none; }
+    #menu .panel { position: absolute; left: 0; top: 0; bottom: 0; width: 34%; padding: 44px 0 0 56px; }
+    #menu .logo { font-size: 84px; background: linear-gradient(180deg, #fff 30%, var(--gold)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    #menu .tagline { font-size: 11px; letter-spacing: .3em; opacity: .7; margin-top: 4px; }
+    #menu h2 { margin: 46px 0 14px; font-family: 'Teko'; font-weight: 500; font-size: 34px; letter-spacing: .08em; color: #7fe3ff; text-shadow: 0 0 14px rgba(95,208,255,.6); border-bottom: 1px solid rgba(127,227,255,.3); padding-bottom: 6px; max-width: 360px; }
+    #menuList { list-style: none; margin: 0; padding: 0; max-width: 380px; }
+    #menuList li { position: relative; padding: 9px 18px 9px 0; cursor: pointer; text-align: right; color: rgba(246,242,234,.72); transition: color .15s, padding .15s; }
+    #menuList li b { font-family: 'Chakra Petch'; font-weight: 500; font-size: 22px; letter-spacing: .04em; }
+    #menuList li small { display: block; font-size: 12px; opacity: .6; letter-spacing: .1em; }
+    #menuList li::before { content: ''; position: absolute; left: -56px; right: 0; top: 4px; bottom: 4px; background: linear-gradient(90deg, transparent, rgba(95,208,255,.28) 70%, rgba(95,208,255,.55)); opacity: 0; transition: opacity .15s; z-index: -1; }
+    #menuList li.on { color: #fff; padding-right: 26px; } #menuList li.on::before { opacity: 1; }
+    #menuList li.on b { text-shadow: 0 0 12px rgba(127,227,255,.9); }
+    #menu .keys, #sheet .keys { margin-top: 26px; font-size: 12px; letter-spacing: .2em; opacity: .55; max-width: 380px; text-align: right; }
+    #menu .promo { position: absolute; right: 34px; bottom: 34px; width: 300px; padding: 14px 16px; background: linear-gradient(160deg, rgba(20,60,100,.85), rgba(8,14,30,.92)); border: 1px solid rgba(127,227,255,.45); box-shadow: 0 0 24px rgba(95,208,255,.25); }
+    #menu .promo .tag { font-size: 11px; letter-spacing: .3em; color: #7fe3ff; } #menu .promo .t { font-family: 'Teko'; font-size: 30px; line-height: 1; margin: 4px 0; } #menu .promo .d { font-size: 13px; opacity: .85; }
+    #menu .menuRoom { position: absolute; right: 36px; top: 26px; font-size: 13px; letter-spacing: .2em; opacity: .85; } #menu .menuRoom b { font-family: 'Teko'; font-size: 34px; color: var(--gold); letter-spacing: .14em; margin-left: 8px; }
+    #sheet { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(0,0,0,.7); }
+    #sheet .box { width: min(760px, 86vw); padding: 26px 32px; background: linear-gradient(160deg, #141a2a, #0b0d16); border: 1px solid rgba(127,227,255,.35); font-size: 17px; line-height: 1.5; }
+    #sheet h3 { margin: 0 0 12px; font-family: 'Teko'; font-size: 44px; font-weight: 600; letter-spacing: .06em; color: #7fe3ff; }
+    #sheet .moves { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 10px; }
+    #sheet .moves div { padding: 12px; background: rgba(255,255,255,.04); border-top: 3px solid var(--gold); }
+    #sheet .moves b { display: block; font-family: 'Teko'; font-size: 34px; color: var(--gold); line-height: 1; }
+
+    /* ---------- Character select (lobby) ---------- */
+    #lobby { position: fixed; inset: 0; pointer-events: none; display: block; padding: 0; background: radial-gradient(ellipse at 50% 55%, rgba(10,6,16,.0) 0%, rgba(10,6,16,.35) 60%, rgba(10,6,16,.85) 100%), linear-gradient(180deg, rgba(10,6,16,.75), transparent 18%, transparent 70%, rgba(10,6,16,.9)); }
+    #selTop { position: absolute; top: 18px; left: 34px; right: 34px; display: flex; justify-content: space-between; align-items: center; }
+    #selTop .sel { font-size: 54px; color: #fff; text-shadow: 0 3px 0 rgba(0,0,0,.5); }
+    #selTop .mini { font-size: 40px; color: #fff; opacity: .9; }
+    #roomTag { margin-top: 0; }
+    .bigname { position: absolute; top: 34%; font-family: 'Teko'; font-weight: 700; font-style: italic; font-size: 150px; line-height: .8; text-transform: uppercase; color: transparent; -webkit-text-stroke: 2px var(--accent); opacity: .55; white-space: nowrap; max-width: 30vw; overflow: hidden; }
+    .bigname.p1 { left: 24px; } .bigname.p2 { right: 24px; text-align: right; }
+    #roster { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -56%); display: grid; grid-template-columns: repeat(3, 92px); gap: 8px; padding: 12px; background: rgba(6,6,12,.55); border: 1px solid var(--line); backdrop-filter: blur(4px); }
+    #roster .r { position: relative; width: 92px; height: 112px; background: #1d1620 center 12% / 210% no-repeat; border: 2px solid rgba(255,255,255,.12); clip-path: polygon(8% 0, 100% 0, 92% 100%, 0 100%); }
+    #roster .r span { position: absolute; left: 0; right: 0; bottom: 0; padding: 3px 4px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; text-align: center; background: linear-gradient(transparent, rgba(0,0,0,.9)); }
+    #roster .r.p1 { border-color: var(--p1); box-shadow: inset 0 0 0 2px var(--p1); }
+    #roster .r.p2 { border-color: var(--p2); box-shadow: inset 0 0 0 2px var(--p2); }
+    #roster .r.p1.p2 { border-color: var(--p1) var(--p2) var(--p2) var(--p1); }
+    #roster .r i { position: absolute; top: 3px; font-style: normal; font-family: 'Teko'; font-size: 20px; line-height: 1; padding: 0 6px; color: #fff; }
+    #roster .r i.p1 { left: 8px; background: var(--p1); } #roster .r i.p2 { right: 8px; background: var(--p2); }
+    #cards { position: absolute; left: 34px; right: 34px; bottom: 74px; display: flex; justify-content: space-between; align-items: end; }
+    .card { width: 290px; }
+    #selBottom { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); text-align: center; width: 46%; }
+    #selBottom #stageTag { margin: 0 0 6px; }
+    #selBottom #steps4 { margin-top: 0; }
+    .card.joined { width: 270px; padding: 10px 14px; }
+    .card.joined h3 { font-size: 34px; margin: 0; }
+    .card.joined .meta { margin: 2px 0 4px; }
+    .card.joined .badge { font-size: 22px; }
+    #cards { bottom: 64px; }
   </style>
   <script type="importmap">
     { "imports": {
@@ -166,21 +218,46 @@
     </div>
   </div>
 
-  <div id="lobby">
-    <div id="title"><div class="big">DUEL<span class="ici">ICIOUS</span></div><div class="tagline" data-i18n="d.tagline"></div>
+  <!-- Main menu: options on the left, fighters in a dramatic close-up on the right -->
+  <div id="menu" class="hidden">
+    <div class="shade"></div>
+    <div class="panel">
+      <div class="logo big">DUEL<span class="ici">ICIOUS</span></div>
+      <div class="tagline" data-i18n="d.tagline"></div>
+      <h2 data-i18n="d.menu.title"></h2>
+      <ul id="menuList">
+        <li data-act="versus"><b data-i18n="d.menu.versus"></b><small data-i18n="d.menu.versusSub"></small></li>
+        <li data-act="how"><b data-i18n="d.menu.how"></b></li>
+        <li data-act="lang"><b data-i18n="d.menu.lang"></b><small id="menuLang"></small></li>
+        <li data-act="privacy"><b data-i18n="d.menu.privacy"></b></li>
+        <li data-act="credits"><b data-i18n="d.menu.credits"></b></li>
+      </ul>
+      <div class="keys" data-i18n="d.menu.keys"></div>
+    </div>
+    <div class="promo"><div class="tag" data-i18n="d.promo.tag"></div><div class="t" data-i18n="d.promo.title"></div><div class="d" data-i18n="d.promo.text"></div></div>
+    <div class="menuRoom"><span data-i18n="d.menu.join"></span> <b id="menuCode"></b></div>
+  </div>
+  <div id="sheet" class="hidden"><div class="box"><div id="sheetBody"></div><div class="keys" data-i18n="d.menu.close"></div></div></div>
+
+  <!-- Character select: P1 left, P2 right, roster in the middle -->
+  <div id="lobby" class="hidden">
+    <div id="selTop">
+      <div class="sel big" data-i18n="d.select"></div>
+      <div class="mini big">DUEL<span class="ici">ICIOUS</span></div>
       <div id="roomTag"><span>ROOM</span><b id="roomCode">······</b></div>
-      <div id="steps4" data-i18n-html="d.steps"></div></div>
+    </div>
+    <div class="bigname p1" id="nameP1"></div>
+    <div class="bigname p2" id="nameP2"></div>
+    <div id="roster"></div>
     <div id="cards">
       <div class="card p1" id="cardP1"></div>
       <div class="card p2" id="cardP2"></div>
     </div>
-    <div id="stageTag"></div>
-    <div id="howto">
-      <span data-i18n-html="d.how.tilt"></span>
-      <span data-i18n-html="d.how.swing"></span>
-      <span data-i18n-html="d.how.twist"></span>
+    <div id="selBottom">
+      <div id="stageTag"></div>
+      <div id="steps4" data-i18n-html="d.steps"></div>
+      <div id="privacyLine" data-i18n="d.privacy"></div>
     </div>
-    <div id="privacyLine" data-i18n="d.privacy"></div>
   </div>
   <button id="langBtn"></button>
   <div id="commentary"></div>
