@@ -2,9 +2,11 @@
 // Guard  = tilt the phone (up = high, level = mid, down = low).
 // Strike = swing the phone (attacks at your current guard height).
 // Parry  = quick wrist twist just before the opponent's hit lands.
+import { t, applyI18n, toggleLang, getLang, onLang } from '/shared/i18n.js';
+
 const params = new URLSearchParams(location.search);
-const room = params.get('room');
-const slot = params.get('slot');
+let room = (params.get('room') || '').replace(/\D/g, '') || null;
+let slot = ['P1', 'P2'].includes(params.get('slot')) ? params.get('slot') : null;
 const $ = (id) => document.getElementById(id);
 const socket = io();
 
@@ -23,14 +25,23 @@ let screen = 'start';
 let sens = 1;
 try { sens = Number(localStorage.getItem('tiltduel.sens')) || 1; } catch { /* private mode */ }
 
-if (slot) document.body.classList.add(slot);
-$('slotLabel').textContent = slot ? (slot === 'P1' ? 'PLAYER 1' : 'PLAYER 2') : 'DUELICIOUS';
-if (!room || !slot) $('status').textContent = 'Scan the QR code on the laptop to join.';
+function setSlot(s) {
+  slot = s;
+  document.body.classList.remove('P1', 'P2');
+  if (slot) document.body.classList.add(slot);
+  $('slotLabel').textContent = slot ? t(slot === 'P1' ? 'join.p1' : 'join.p2') : 'DUELICIOUS';
+}
+
+// ---------------------------------------------------------------- language
+function langLabel() { $('langBtn').textContent = getLang() === 'en' ? 'BM' : 'EN'; }
+$('langBtn').addEventListener('click', toggleLang);
+onLang(() => { langLabel(); setSlot(slot); renderScan(); if (screen === 'ready') renderSummary(); });
+applyI18n(); langLabel();
 
 const vibrate = (p) => { try { navigator.vibrate?.(p); } catch { /* unsupported */ } };
 
 // ---------------------------------------------------------------- screens
-const SCREENS = ['start', 'name', 'fighter', 'stage', 'ready', 'fight', 'end'];
+const SCREENS = ['join', 'start', 'name', 'fighter', 'stage', 'ready', 'fight', 'end'];
 const STEP_OF = { name: 1, fighter: 2, stage: 3, ready: 4 };
 function show(s) {
   screen = s;
@@ -41,14 +52,30 @@ function show(s) {
   window.scrollTo(0, 0);
 }
 
-// ---------------------------------------------------------------- join
+// ---------------------------------------------------------------- join (QR link, or type the 6-digit code)
+$('codeIn').addEventListener('input', () => { $('codeIn').value = $('codeIn').value.replace(/\D/g, '').slice(0, 6); });
+$('codeBtn').addEventListener('click', () => {
+  const code = $('codeIn').value;
+  socket.emit('room:peek', { room: code }, (res) => {
+    if (!res?.ok) { $('status').textContent = t('join.notFound'); $('slotPick').classList.add('hidden'); return; }
+    $('status').textContent = '';
+    room = code;
+    for (const s of ['P1', 'P2']) {
+      const b = $(`pick${s}`); const free = res.free.includes(s);
+      b.textContent = free ? t(s === 'P1' ? 'join.p1' : 'join.p2') : `${t(s === 'P1' ? 'join.p1' : 'join.p2')} · ${t('join.taken')}`;
+      b.disabled = !free;
+    }
+    $('slotPick').classList.remove('hidden');
+  });
+});
+for (const s of ['P1', 'P2']) $(`pick${s}`).addEventListener('click', () => { setSlot(s); show('start'); });
 $('startBtn').addEventListener('click', async () => {
   try {
     // iPhone needs explicit permission, triggered by a tap, on HTTPS
     if (typeof DeviceOrientationEvent?.requestPermission === 'function') await DeviceOrientationEvent.requestPermission();
     if (typeof DeviceMotionEvent?.requestPermission === 'function') await DeviceMotionEvent.requestPermission();
   } catch {
-    $('status').textContent = 'Motion permission denied. Open the HTTPS link and allow motion access.';
+    $('status').textContent = t('start.denied');
     return;
   }
   join();
@@ -66,10 +93,8 @@ function join() {
     let saved = '';
     try { saved = localStorage.getItem('tiltduel.name') || ''; } catch { /* private mode */ }
     $('nameIn').value = saved;
-    if (!res.selfieEnabled) {
-      $('faceBtn').disabled = true;
-      $('scanText').textContent = 'Face scan is off on this laptop (no Hi3D API key). Pick a body and go!';
-    }
+    selfieEnabled = Boolean(res.selfieEnabled);
+    renderScan();
     show('name');
   });
 }
@@ -92,36 +117,60 @@ $('nameNext').addEventListener('click', () => {
 function buildSkins() {
   const g = $('skinGrid'); g.innerHTML = '';
   for (const s of skins) {
-    const t = document.createElement('div');
-    t.className = 'tile'; t.dataset.id = s.id;
-    t.style.backgroundImage = `url("${s.thumb}")`;
-    t.innerHTML = `<span>${s.name}</span>`;
-    t.addEventListener('click', () => { me.skin = s.id; socket.emit('phone:skin', { skin: s.id }); markSkin(); vibrate(10); });
-    g.appendChild(t);
+    const el = document.createElement('div');
+    el.className = 'tile'; el.dataset.id = s.id;
+    el.style.backgroundImage = `url("${s.thumb}")`;
+    el.innerHTML = `<span>${s.name}</span>`;
+    el.addEventListener('click', () => { me.skin = s.id; socket.emit('phone:skin', { skin: s.id }); markSkin(); vibrate(10); });
+    g.appendChild(el);
   }
 }
 function markSkin() { document.querySelectorAll('#skinGrid .tile').forEach((t) => t.classList.toggle('sel', t.dataset.id === me.skin)); }
 
-$('faceBtn').addEventListener('click', () => $('faceIn').click());
-$('faceIn').addEventListener('change', async () => {
-  const file = $('faceIn').files?.[0];
+// Face: selfie (front camera) or gallery photo, only after the consent box is ticked.
+let selfieEnabled = false;
+let faceMsg = null; // local message key overriding the server scan state (uploading / removed / error)
+const consentOk = () => $('consent').checked;
+function pickFace(input) {
+  if (!consentOk()) { $('consent').parentElement.classList.add('pulse'); setTimeout(() => $('consent').parentElement.classList.remove('pulse'), 900); return; }
+  input.click();
+}
+$('selfieBtn').addEventListener('click', () => pickFace($('selfieIn')));
+$('faceBtn').addEventListener('click', () => pickFace($('faceIn')));
+$('consent').addEventListener('change', renderScan);
+$('privacyLink').addEventListener('click', (e) => { e.preventDefault(); $('privacy').classList.remove('hidden'); });
+$('privacyOk').addEventListener('click', () => $('privacy').classList.add('hidden'));
+$('faceRemove').addEventListener('click', () => {
+  socket.emit('phone:clearHead');
+  $('facePrev').removeAttribute('src');
+  faceMsg = { k: 'face.removed' }; renderScan();
+});
+for (const id of ['selfieIn', 'faceIn']) $(id).addEventListener('change', () => uploadFace($(id)));
+
+async function uploadFace(input) {
+  const file = input.files?.[0];
+  input.value = '';
   if (!file) return;
   $('facePrev').src = URL.createObjectURL(file);
-  $('scanText').textContent = 'Uploading…';
+  faceMsg = { k: 'face.uploading' }; renderScan();
   try {
     const blob = await shrink(file, 1024);
     const r = await fetch(`/api/selfie?room=${encodeURIComponent(room)}&slot=${encodeURIComponent(slot)}`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: blob });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || `Upload failed (${r.status})`);
-    $('scanText').textContent = 'Hi3D is sculpting your face. Keep choosing; it will appear on your fighter.';
+    faceMsg = null;
   } catch (e) {
-    $('scanText').textContent = e.message;
+    faceMsg = { text: e.message };
   }
-  $('faceIn').value = '';
-});
+  renderScan();
+}
 
+async function decode(file) {
+  try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { /* fall back to <img> */ }
+  const img = new Image(); img.src = URL.createObjectURL(file); await img.decode(); return img;
+}
 async function shrink(file, max) {
-  const bmp = await createImageBitmap(file);
+  const bmp = await decode(file);
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas');
   c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
@@ -130,16 +179,24 @@ async function shrink(file, max) {
 }
 
 function renderScan() {
-  const st = roomState?.slots?.[slot]; if (!st) return;
+  const st = roomState?.slots?.[slot] || {};
   const g = st.gen;
   const active = g && ['uploading', 'created', 'queueing', 'processing'].includes(g.state);
+  for (const id of ['selfieBtn', 'faceBtn']) $(id).disabled = !selfieEnabled || active;
+  $('consent').disabled = !selfieEnabled;
+  $('faceRemove').classList.toggle('hidden', !(st.head || g));
   $('scanBar').classList.toggle('hidden', !active);
-  if (g?.photo && !$('facePrev').src) $('facePrev').src = g.photo;
-  if (active) {
+  if (g?.photo && !$('facePrev').getAttribute('src')) $('facePrev').src = g.photo;
+  let text;
+  if (!selfieEnabled) text = t('face.off');
+  else if (faceMsg && !active) text = faceMsg.text || t(faceMsg.k);
+  else if (active) {
     $('scanBar').firstElementChild.style.width = `${Math.min(95, Math.round((g.elapsed / 120) * 100))}%`;
-    $('scanText').textContent = `Hi3D is sculpting your face… ${g.elapsed}s`;
-  } else if (g?.state === 'done') $('scanText').textContent = 'Face scanned ✓ It is on your fighter now.';
-  else if (g?.state === 'failed') $('scanText').textContent = `Scan failed (${g.error || 'error'}). You can retry or just fight with the body.`;
+    text = t('face.progress', { s: g.elapsed });
+  } else if (g?.state === 'done') text = t('face.done');
+  else if (g?.state === 'failed') text = t('face.failed', { e: g.error || 'error' });
+  else text = t('face.text');
+  $('scanText').textContent = text;
 }
 
 $('fighterNext').addEventListener('click', () => show('stage'));
@@ -149,12 +206,12 @@ function buildStages() {
   const g = $('stageGrid'); g.innerHTML = '';
   const all = [...stages, { id: 'random', name: 'Random' }];
   for (const s of all) {
-    const t = document.createElement('div');
-    t.className = `tile ${s.id === 'random' ? 'random' : ''}`; t.dataset.id = s.id;
-    if (s.image) t.style.backgroundImage = `url("${s.image}")`;
-    t.innerHTML = s.id === 'random' ? '?' : `<span>${s.name}</span>`;
-    t.addEventListener('click', () => { me.stage = s.id; socket.emit('phone:stage', { stage: s.id }); markStage(); vibrate(10); });
-    g.appendChild(t);
+    const el = document.createElement('div');
+    el.className = `tile ${s.id === 'random' ? 'random' : ''}`; el.dataset.id = s.id;
+    if (s.image) el.style.backgroundImage = `url("${s.image}")`;
+    el.innerHTML = s.id === 'random' ? '?' : `<span>${s.name}</span>`;
+    el.addEventListener('click', () => { me.stage = s.id; socket.emit('phone:stage', { stage: s.id }); markStage(); vibrate(10); });
+    g.appendChild(el);
   }
 }
 function markStage() {
@@ -169,11 +226,11 @@ function renderSummary() {
   const st = roomState?.slots?.[slot] || {};
   const skin = skins.find((s) => s.id === st.skin) || skins[0];
   $('sumImg').src = st.head && st.gen?.photo ? st.gen.photo : skin?.thumb || '';
-  $('sumName').textContent = st.name || (slot === 'P1' ? 'Player 1' : 'Player 2');
+  $('sumName').textContent = st.name || t(slot === 'P1' ? 'join.p1' : 'join.p2');
   $('sumSkin').textContent = skin?.name || '';
   const stg = stages.find((s) => s.id === roomState?.stage);
-  $('sumStage').textContent = `STAGE: ${roomState?.stagePick === 'random' ? 'RANDOM' : stg?.name || ''}`;
-  $('readyBtn').textContent = st.ready ? 'WAITING FOR OPPONENT… (CANCEL)' : "I'M READY";
+  $('sumStage').textContent = t('stage.label', { s: roomState?.stagePick === 'random' ? t('random') : stg?.name || '' });
+  $('readyBtn').textContent = st.ready ? t('ready.waiting') : t('ready.btn');
 }
 $('readyBtn').addEventListener('click', () => {
   const st = roomState?.slots?.[slot];
@@ -251,7 +308,7 @@ function onMotion(e) {
 
 function gesture(kind) {
   if (screen === 'ready') { // practice
-    flash(kind === 'parry' ? 'PARRY ✓' : `SWING ${stableZone.toUpperCase()} ✓`, 'flash');
+    flash(kind === 'parry' ? t('ready.parryOk') : t('ready.swingOk', { z: t(`zone.${stableZone}`) }), 'flash');
     vibrate(kind === 'parry' ? [15, 30, 15] : 25);
     return;
   }
@@ -265,7 +322,7 @@ function doStrike(z) {
   lastAttack = now;
   const power = focus >= 100;
   socket.emit('strike', { zone: z, clean: true, power });
-  flash(power ? 'POWER!' : `${z.toUpperCase()}!`, 'flash2');
+  flash(power ? t('fight.power!') : `${t(`zone.${z}`)}!`, 'flash2');
   vibrate(power ? [40, 20, 60] : 25);
 }
 function doParry() {
@@ -273,7 +330,7 @@ function doParry() {
   if (now - lastParry < cfg.combat.parryCooldownMs) return; // no spamming
   lastParry = now;
   socket.emit('parry', { zone: stableZone });
-  flash('PARRY', 'flash2');
+  flash(t('fight.parry'), 'flash2');
   vibrate([15, 30, 15]);
 }
 
@@ -310,15 +367,15 @@ socket.on('room', (r) => {
   if (screen === 'ready') renderSummary();
   if (r.phase === 'countdown' || r.phase === 'fight' || r.phase === 'roundEnd') {
     if (screen !== 'fight') show('fight');
-    if (r.phase === 'countdown') $('flash2').textContent = `ROUND ${r.round}`;
-    if (r.phase === 'fight') flash('FIGHT!', 'flash2');
+    if (r.phase === 'countdown') $('flash2').textContent = t('fight.round', { n: r.round });
+    if (r.phase === 'fight') flash(t('fight.go'), 'flash2');
   } else if (r.phase === 'matchEnd') {
     if (screen !== 'end') {
       const won = r.winner === slot;
-      $('endTitle').textContent = won ? 'Victory' : 'Defeat';
+      $('endTitle').textContent = won ? t('end.win') : t('end.lose');
       $('endTitle').style.color = won ? 'var(--gold)' : '#aaa';
       const s = r.stats?.[slot] || {};
-      $('endText').textContent = `${s.swings || 0} swings · ${s.hits || 0} hits · ${s.blocks || 0} blocks · ${s.parries || 0} parries`;
+      $('endText').textContent = t('end.stats', { sw: s.swings || 0, h: s.hits || 0, b: s.blocks || 0, p: s.parries || 0 });
       vibrate(won ? [50, 50, 50, 50, 200] : 300);
       show('end');
     }
@@ -339,14 +396,19 @@ socket.on('state', (s) => {
 });
 
 socket.on('result', (r) => {
-  if (r.defender === slot && r.type === 'block') { vibrate(60); flash('BLOCKED', 'flash2'); }
-  if (r.defender === slot && r.type === 'parry') { vibrate([20, 20, 80]); flash('PARRIED!', 'flash2'); }
-  if (r.attacker === slot && r.type === 'parry') flash('STUNNED', 'flash2');
-  if (r.attacker === slot && r.type === 'hit') flash(`HIT -${r.damage}`, 'flash2');
+  if (r.defender === slot && r.type === 'block') { vibrate(60); flash(t('fight.blocked'), 'flash2'); }
+  if (r.defender === slot && r.type === 'parry') { vibrate([20, 20, 80]); flash(t('fight.parried'), 'flash2'); }
+  if (r.attacker === slot && r.type === 'parry') flash(t('fight.stunned'), 'flash2');
+  if (r.attacker === slot && r.type === 'hit') flash(t('fight.hit', { d: r.damage }), 'flash2');
 });
 
 socket.on('strike:rejected', ({ reason }) => {
-  flash({ no_stamina: 'NO STAMINA', stunned: 'STUNNED', recovering: 'RECOVER', busy: 'WAIT' }[reason] || reason, 'flash2');
+  flash(t(`rej.${reason}`), 'flash2');
 });
 
-socket.on('room:closed', () => { $('status').textContent = 'The laptop closed this room. Scan the new QR code.'; });
+socket.on('room:closed', () => { $('status').textContent = t('status.closed'); });
+
+// First screen: the QR link carries room + slot; otherwise type the code
+setSlot(slot);
+if (room && slot) show('start');
+else { show('join'); if (room) $('codeIn').value = room; }
