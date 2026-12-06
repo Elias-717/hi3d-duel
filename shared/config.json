@@ -49,7 +49,11 @@
     "face": 100000,
     "timeoutSec": 420,
     "headCutFrac": 0.6,
-    "headHeightFrac": 0.42
+    "headHeightFrac": 0.42,
+    "_rigNote": "Limb-rigged bodies: the Portrait bust is cut at the neck (found automatically, never below keepTopFrac of its height), sized to rigHeadScale x the body's own Head part, with its top at the top of the body's own head (headLiftFrac of its height moves it up/down).",
+    "keepTopFrac": 0.9,
+    "rigHeadScale": 0.85,
+    "headLiftFrac": -0.06
   },
   "commentary": "full"
 }

@@ -12,6 +12,8 @@ let cfg = null;
 let skins = [];
 let stages = [];
 let room = null;
+// Dev aid for tuning the face fit: /display/?head=/generated/x.glb puts that head on both fighters
+const DEV_HEAD = new URLSearchParams(location.search).get('head');
 let code = null;
 
 // Audio needs one user gesture on the laptop
@@ -304,11 +306,21 @@ async function setFighterModel(f, skinId, headUrl) {
     }
   });
   if (headObj) {
-    fitHeight(headObj, (skin?.headHeight ?? cfg.selfie.headHeightFrac) * H);
+    if (f.rig) {
+      // Hi3D Portrait returns a bust (head + collar + shoulders). Keep the head and some neck, then size it
+      // to the body's own Head part so it fits any skin.
+      trimBelow(headObj, cfg.selfie.keepTopFrac ?? 0.9);
+      fitHeight(headObj, f.rig.headH * (cfg.selfie.rigHeadScale ?? 0.85));
+      // Line the scanned head's top up with the top of the body's own head (+ headLiftFrac of its height)
+      const h = f.rig.headH * (cfg.selfie.rigHeadScale ?? 0.85);
+      headObj.userData.lift = f.rig.headTop - h + h * (cfg.selfie.headLiftFrac ?? 0);
+    } else {
+      fitHeight(headObj, (skin?.headHeight ?? cfg.selfie.headHeightFrac) * H);
+    }
     headObj.traverse((m) => { if (m.isMesh) for (const mat of [].concat(m.material)) { mat.userData.e0 = mat.emissive?.clone(); f.mats.push(mat); } });
     if (f.rig) {
       f.rig.head.visible = false;      // hide the skin's own head part
-      headObj.position.y -= 0.03;      // fitHeight put its base at y=0 = the neck joint
+      headObj.position.y += headObj.userData.lift || 0; // neck-local: base placed so the top matches the old head
       f.rig.neck.add(headObj);         // the scanned head now moves with the neck
     } else {
       headObj.position.y += f.cutY - 0.04; // sit on the neck with a little overlap
@@ -316,6 +328,54 @@ async function setFighterModel(f, skinId, headUrl) {
     }
   }
   sfx.select();
+}
+
+// Hi3D Portrait busts include collar and shoulders. Find the neck automatically: slice the mesh by height, take the
+// narrowest slice below the face as the neck, and cut where it widens past shoulderK x the neck. keepFrac caps the depth.
+// Every triangle below the cut is dropped (one-time, on load).
+function trimBelow(obj, keepFrac, shoulderK = 1.15) {
+  obj.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
+  const v = new THREE.Vector3();
+  const meshes = []; let minY = Infinity; let maxY = -Infinity;
+  obj.traverse((m) => {
+    if (!m.isMesh) return;
+    const toObj = new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld);
+    const pos = m.geometry.attributes.position;
+    const xy = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(toObj); xy[i * 2] = v.x; xy[i * 2 + 1] = v.y;
+      if (v.y < minY) minY = v.y; if (v.y > maxY) maxY = v.y;
+    }
+    meshes.push({ m, xy });
+  });
+  const N = 80; const lo = new Float32Array(N).fill(Infinity); const hi = new Float32Array(N).fill(-Infinity);
+  const bin = (y) => Math.min(N - 1, Math.floor(((maxY - y) / (maxY - minY)) * N)); // 0 = top
+  for (const { xy } of meshes) for (let i = 0; i < xy.length; i += 2) { const k = bin(xy[i + 1]); if (xy[i] < lo[k]) lo[k] = xy[i]; if (xy[i] > hi[k]) hi[k] = xy[i]; }
+  const width = (k) => (hi[k] > lo[k] ? hi[k] - lo[k] : 0);
+  const cap = Math.min(N, Math.round(N * keepFrac));
+  // Neck = the narrowest slice below the face; cut where it starts widening into collar / shoulders
+  let neck = Math.round(N * 0.3);
+  for (let k = neck; k < cap; k++) if (width(k) > 0 && width(k) <= width(neck)) neck = k;
+  let cutBin = cap;
+  for (let k = neck; k < cap; k++) if (width(k) > width(neck) * shoulderK) { cutBin = k; break; }
+  const headW = width(neck);
+  const cut = maxY - (cutBin / N) * (maxY - minY);
+  for (const { m, xy } of meshes) {
+    const g = m.geometry; const src = g.index ? g.index.array : null;
+    const n = src ? src.length : xy.length / 2;
+    const keep = [];
+    for (let i = 0; i < n; i += 3) {
+      const a = src ? src[i] : i; const b = src ? src[i + 1] : i + 1; const c = src ? src[i + 2] : i + 2;
+      if (xy[a * 2 + 1] >= cut && xy[b * 2 + 1] >= cut && xy[c * 2 + 1] >= cut) keep.push(a, b, c);
+    }
+    const kept = g.clone(); // geometry is shared with the cached GLB: never edit it in place
+    kept.setIndex(keep);
+    m.geometry = kept.toNonIndexed(); // drop the unused vertices too, so bounds (and fitHeight) see only the head
+    kept.dispose();
+    m.geometry.computeBoundingBox(); m.geometry.computeBoundingSphere();
+  }
+  if (DEV_HEAD) console.log('trim', JSON.stringify({ headW: headW.toFixed(3), cutFrac: (cutBin / N).toFixed(2), widths: Array.from({ length: N }, (_, k) => width(k).toFixed(2)).join(' ') }));
 }
 
 async function setSword(f) {
@@ -363,7 +423,7 @@ function buildRig(obj) {
   rArm.attach(parts.RightArm); lArm.attach(parts.LeftArm);
   rLeg.attach(parts.RightLeg); lLeg.attach(parts.LeftLeg);
   waist.attach(neck); waist.attach(rArm); waist.attach(lArm); // upper body follows the waist
-  return { root, waist, neck, rArm, lArm, rLeg, lLeg, restR, restL, lenR, lenL, legLen: size(B.RightLeg).y, head: parts.Head };
+  return { root, waist, neck, rArm, lArm, rLeg, lLeg, restR, restL, lenR, lenL, legLen: size(B.RightLeg).y, head: parts.Head, headH: size(B.Head).y, headTop: size(B.Head).y * 0.9 }; // neck joint sits 10% up the head part
 }
 
 const _v1 = new THREE.Vector3(); const _v2 = new THREE.Vector3(); const _q = new THREE.Quaternion();
@@ -644,6 +704,7 @@ let lastPhase = null;
 function onPhase(prev, phase) {
   $('#lobby').classList.toggle('hidden', phase !== 'lobby');
   $('#langBtn').classList.toggle('hidden', phase !== 'lobby' && phase !== 'matchEnd');
+  $('#sound').style.visibility = phase === 'lobby' ? '' : 'hidden';
   $('#hud').classList.toggle('hidden', phase === 'lobby');
   $('#footer').classList.toggle('hidden', phase === 'lobby' || phase === 'matchEnd');
   $('#results').classList.toggle('hidden', phase !== 'matchEnd');
@@ -691,7 +752,7 @@ function applyRoom(r) {
   commentary.setNames({ P1: nameOf('P1'), P2: nameOf('P2') });
   if (r.phase === 'lobby') for (const s of SLOTS) if (r.slots[s]?.ready && !prev?.slots?.[s]?.ready) commentary.ready(s);
   setStage(r.stage);
-  for (const s of SLOTS) if (fighters[s]) setFighterModel(fighters[s], r.slots[s].skin, r.slots[s].head);
+  for (const s of SLOTS) if (fighters[s]) setFighterModel(fighters[s], r.slots[s].skin, r.slots[s].head || DEV_HEAD);
   if (r.phase === 'lobby') renderLobby();
   renderHudStatic();
   if (r.phase !== lastPhase) { const p = lastPhase; lastPhase = r.phase; onPhase(p, r.phase); }
