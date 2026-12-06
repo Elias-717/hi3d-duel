@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import http from 'node:http';
-import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, mkdirSync, writeFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { Server } from 'socket.io';
@@ -16,6 +16,14 @@ const PORT = Number(process.env.PORT || 3000);
 const PUBLIC_URL = (process.env.PUBLIC_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
 const GEN_DIR = path.join(root, 'generated'); // scanned heads + selfies (gitignored)
 mkdirSync(GEN_DIR, { recursive: true });
+// Privacy: face photos and scanned heads live only as long as their room. Wipe leftovers on start.
+for (const f of readdirSync(GEN_DIR)) rmSync(path.join(GEN_DIR, f), { force: true });
+function deleteFace(st) {
+  for (const url of [st?.gen?.photo, st?.head]) {
+    if (url?.startsWith('/generated/')) rmSync(path.join(GEN_DIR, path.basename(url)), { force: true });
+  }
+  if (st) { st.head = null; st.gen = null; }
+}
 
 // Body skins players can choose. Each is a Hi3D-generated fighter.
 // headCut: the skin is hidden above this fraction of its height when a scanned face is worn.
@@ -193,22 +201,27 @@ app.post('/api/selfie', express.raw({ type: 'image/*', limit: '15mb' }), (req, r
   const mime = req.headers['content-type'] === 'image/png' ? 'image/png' : 'image/jpeg';
   const id = `${room}-${slot}-${Date.now()}`;
   writeFileSync(path.join(GEN_DIR, `${id}.jpg`), req.body);
+  deleteFace(st); // replace any earlier face
+  st.cancelled = false;
   st.gen = { state: 'uploading', elapsed: 0, photo: `/generated/${id}.jpg` };
   emitRoom(r);
   res.json({ ok: true });
 
+  const gone = () => st.cancelled || !rooms.has(room) || st.gen?.photo !== `/generated/${id}.jpg`;
   photoToModel(req.body, mime, cfg.selfie, (state, elapsed) => {
+    if (gone()) return;
     st.gen = { ...st.gen, state, elapsed };
     emitRoom(r);
   })
     .then((glb) => {
+      if (gone()) return;
       writeFileSync(path.join(GEN_DIR, `${id}.glb`), glb);
       st.head = `/generated/${id}.glb`;
       st.gen = { ...st.gen, state: 'done' };
     })
     .catch((e) => {
       console.error('Selfie scan failed:', e.message);
-      st.gen = { ...st.gen, state: 'failed', error: e.message };
+      if (!gone()) st.gen = { ...st.gen, state: 'failed', error: e.message };
     })
     .finally(() => emitRoom(r));
 });
@@ -293,8 +306,9 @@ io.on('connection', (socket) => {
 
   socket.on('phone:clearHead', () => {
     const c = ctx(); if (!c || c.r.phase !== 'lobby') return;
-    c.r.slots[c.slot].head = null;
-    c.r.slots[c.slot].gen = null;
+    const st = c.r.slots[c.slot];
+    if (st.gen && ['uploading', 'created', 'queueing', 'processing'].includes(st.gen.state)) st.cancelled = true;
+    deleteFace(st);
     emitRoom(c.r);
   });
 
@@ -361,6 +375,7 @@ io.on('connection', (socket) => {
     if (role === 'display') {
       for (const t of r.timers) clearTimeout(t);
       rooms.delete(code);
+      for (const s of SLOTS) deleteFace(r.slots[s]);
       io.to(code).emit('room:closed');
     }
     if (role === 'phone' && r.sockets[slot] === socket.id) {
