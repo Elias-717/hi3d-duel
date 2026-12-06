@@ -178,6 +178,19 @@ async function shrink(file, max) {
   return new Promise((res) => c.toBlob(res, 'image/jpeg', 0.9));
 }
 
+let tutPinned = false;
+function showTutorial(on, titleKey) {
+  const el = $('tutorial');
+  const target = $(`s-${screen}`) || $('s-fighter');
+  if (on && el.parentElement !== target) target.insertBefore(el, target.querySelector('label.consent') || target.querySelector('#readyBtn'));
+  if (on) el.querySelector('.tut-h').textContent = t(titleKey);
+  el.classList.toggle('hidden', !on && !tutPinned);
+}
+$('howBtn').addEventListener('click', () => {
+  tutPinned = !$('tutorial').classList.contains('hidden') ? false : true;
+  if (tutPinned) showTutorial(true, 'tut.titleIdle'); else $('tutorial').classList.add('hidden');
+});
+
 function renderScan() {
   const st = roomState?.slots?.[slot] || {};
   const g = st.gen;
@@ -186,6 +199,8 @@ function renderScan() {
   $('consent').disabled = !selfieEnabled;
   $('faceRemove').classList.toggle('hidden', !(st.head || g));
   $('scanBar').classList.toggle('hidden', !active);
+  // The ~1-2 min Hi3D wait doubles as the move tutorial
+  showTutorial(active || g?.state === 'uploading' || faceMsg?.k === 'face.uploading', 'tut.title');
   if (g?.photo && !$('facePrev').getAttribute('src')) $('facePrev').src = g.photo;
   let text;
   if (!selfieEnabled) text = t('face.off');

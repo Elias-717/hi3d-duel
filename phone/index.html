@@ -65,12 +65,39 @@
     .center { text-align: center; }
     header .lang { width: auto; margin: 0; padding: 2px 12px; font-size: 20px; background: var(--glass); color: var(--ink); border: 1px solid var(--line); }
     input.code { font-size: 40px; letter-spacing: .35em; text-align: center; }
+    input.code::placeholder { font-size: 22px; letter-spacing: .12em; }
     .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .two button { margin-top: 10px; }
     .p1btn { background: var(--p1); } .p2btn { background: var(--p2); }
     .consent { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; font-size: 13px; line-height: 1.35; opacity: .9; }
     .consent input { width: 22px; height: 22px; flex: none; accent-color: var(--accent); margin: 0; }
     .consent a { color: var(--accent); }
     .consent.pulse { animation: pulse .3s 3 alternate; color: var(--accent); }
+    /* Move tutorial: animated phones (shown while Hi3D sculpts the face) */
+    .tut { margin-top: 12px; padding: 12px; border: 1px solid var(--line); background: linear-gradient(180deg, rgba(255,207,74,.08), transparent); }
+    .tut-h { font-family: 'Teko'; font-size: 22px; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); }
+    .tut-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; text-align: center; }
+    .tut-c b { display: block; font-family: 'Teko'; font-size: 24px; letter-spacing: .08em; color: var(--accent); line-height: 1; margin-top: 4px; }
+    .tut-c span { font-size: 11px; opacity: .8; line-height: 1.25; display: block; }
+    .tut-stage { position: relative; height: 96px; display: grid; place-items: center; background: rgba(0,0,0,.3); overflow: hidden; }
+    .tut-stage.persp { perspective: 220px; }
+    .ph { width: 22px; height: 42px; border: 2px solid var(--ink); border-radius: 5px; background: #2a2030; position: relative; }
+    .ph u { position: absolute; inset: 4px 2px 6px; background: var(--accent); opacity: .85; border-radius: 1px; }
+    .ph.tilt { transform-origin: 50% 85%; animation: tutTilt 3s ease-in-out infinite; margin-left: 26px; }
+    @keyframes tutTilt { 0%, 22% { transform: rotate(0); } 33%, 55% { transform: rotate(-55deg); } 66%, 88% { transform: rotate(50deg); } 100% { transform: rotate(0); } }
+    .zones { position: absolute; left: 4px; top: 8px; bottom: 8px; display: flex; flex-direction: column; justify-content: space-between; font-style: normal; font-size: 10px; letter-spacing: .06em; }
+    .zones i { font-style: normal; opacity: .3; animation: 3s infinite; }
+    .zones .zm { animation-name: zM; } .zones .zh { animation-name: zH; } .zones .zl { animation-name: zL; }
+    @keyframes zM { 0%, 22%, 95%, 100% { opacity: 1; color: var(--gold); } 30%, 90% { opacity: .3; color: inherit; } }
+    @keyframes zH { 0%, 30% { opacity: .3; } 36%, 55% { opacity: 1; color: var(--gold); } 62%, 100% { opacity: .3; } }
+    @keyframes zL { 0%, 62% { opacity: .3; } 69%, 88% { opacity: 1; color: var(--gold); } 95%, 100% { opacity: .3; } }
+    .ph.swing { animation: tutSwing 1.6s cubic-bezier(.6, 0, .2, 1) infinite; transform-origin: 50% 90%; }
+    @keyframes tutSwing { 0%, 35% { transform: translate(-22px, 6px) rotate(-60deg); } 55% { transform: translate(18px, -2px) rotate(55deg); } 75%, 100% { transform: translate(-22px, 6px) rotate(-60deg); } }
+    .trail { position: absolute; width: 70px; height: 70px; border: 3px solid transparent; border-top-color: var(--gold); border-radius: 50%; top: 14px; opacity: 0; animation: tutTrail 1.6s infinite; }
+    @keyframes tutTrail { 0%, 38% { opacity: 0; } 46% { opacity: .9; } 62%, 100% { opacity: 0; } }
+    .ph.twist { animation: tutTwist 1.8s ease-in-out infinite; }
+    @keyframes tutTwist { 0%, 40% { transform: rotateY(0); } 52% { transform: rotateY(80deg); } 64%, 100% { transform: rotateY(0); } }
+    .arc { position: absolute; top: 6px; right: 10px; font-size: 22px; color: var(--gold); animation: tutTrail 1.8s infinite; }
+    .tut-tip { font-size: 12px; opacity: .8; margin-top: 8px; text-align: center; }
     .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.75); display: grid; place-items: end center; z-index: 10; }
     .sheet .box { background: #1b1018; border-top: 4px solid var(--accent); padding: 18px 18px max(22px, env(safe-area-inset-bottom)); max-width: 520px; width: 100%; font-size: 15px; line-height: 1.45; max-height: 85vh; overflow: auto; }
   </style>
@@ -115,6 +142,24 @@
           <div class="bar hidden" id="scanBar"><div style="width:0"></div></div>
         </div>
       </div>
+      <div id="tutorial" class="tut hidden">
+        <div class="tut-h" data-i18n="tut.title"></div>
+        <div class="tut-grid">
+          <div class="tut-c">
+            <div class="tut-stage"><div class="zones"><i class="zh" data-i18n="zone.high"></i><i class="zm" data-i18n="zone.mid"></i><i class="zl" data-i18n="zone.low"></i></div><div class="ph tilt"><u></u></div></div>
+            <b data-i18n="tut.tilt"></b><span data-i18n="tut.tiltSub"></span>
+          </div>
+          <div class="tut-c">
+            <div class="tut-stage"><div class="trail"></div><div class="ph swing"><u></u></div></div>
+            <b data-i18n="tut.swing"></b><span data-i18n="tut.swingSub"></span>
+          </div>
+          <div class="tut-c">
+            <div class="tut-stage persp"><div class="ph twist"><u></u></div><div class="arc">⟲</div></div>
+            <b data-i18n="tut.twist"></b><span data-i18n="tut.twistSub"></span>
+          </div>
+        </div>
+        <div class="tut-tip" data-i18n="tut.tip"></div>
+      </div>
       <label class="consent"><input type="checkbox" id="consent" /> <span><span data-i18n="face.consent"></span> <a href="#" id="privacyLink" data-i18n="face.privacyLink"></a></span></label>
       <input id="selfieIn" type="file" accept="image/*" capture="user" class="hidden" />
       <input id="faceIn" type="file" accept="image/*" class="hidden" />
@@ -143,6 +188,7 @@
         <div class="seg" id="sens"><button class="ghost" data-s="1.3" data-i18n="sens.low"></button><button class="ghost" data-s="1" data-i18n="sens.normal"></button><button class="ghost" data-s="0.75" data-i18n="sens.high"></button></div>
         <div style="font-size:11px;opacity:.6;margin-top:4px" data-i18n="sens.label"></div>
       </div>
+      <button class="ghost" id="howBtn" data-i18n="tut.show" style="font-size:20px;padding:6px"></button>
       <button id="readyBtn"></button>
       <button class="ghost" id="readyBack" data-i18n="back"></button>
     </section>
