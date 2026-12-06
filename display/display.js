@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { unlockAudio, sfx, duckMusic } from './audio.js';
+import { unlockAudio, sfx, setMusic } from './audio.js';
+import { t, applyI18n, toggleLang, getLang, onLang } from '/shared/i18n.js';
 import { commentary, enableCommentary, setCommentaryMode } from './commentary.js';
 
 const socket = io();
@@ -14,7 +15,16 @@ let room = null;
 let code = null;
 
 // Audio needs one user gesture on the laptop
-const unlock = () => { unlockAudio(); enableCommentary(); $('#sound').classList.add('hidden'); };
+const unlock = () => { unlockAudio(); enableCommentary(); $('#sound').classList.add('hidden'); setMusic(musicFor(room?.phase)); };
+const musicFor = (phase) => (['countdown', 'fight', 'roundEnd'].includes(phase) ? 'fight' : 'menu');
+
+// Language: EN / BM button (top right) or the L key
+let publicUrl = '';
+function langLabel() { $('#langBtn').textContent = t('d.lang'); }
+$('#langBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleLang(); });
+addEventListener('keydown', (e) => { if (e.key === 'l' || e.key === 'L') toggleLang(); });
+onLang(() => { langLabel(); if (room) { if (room.phase === 'lobby') renderLobby(); renderHudStatic(); } });
+applyI18n(); langLabel();
 addEventListener('pointerdown', unlock, { once: true });
 addEventListener('keydown', unlock, { once: true });
 
@@ -227,7 +237,9 @@ function animateFighter(f, t, dt) {
   const drift = (Math.sin(t * 0.55 + f.phase) * 0.13 + Math.sin(t * 1.35 + f.phase * 2) * 0.05) * f.moveAmp;
   const vx = dt > 0 ? (drift - (f.drift ?? drift)) / dt : 0; f.drift = drift;
   f.knock = damp(f.knock || 0, 0, 3.2, dt);
-  f.root.position.x = f.baseX + f.facing * (drift - f.knock);
+  // Lobby: stand nearer the centre so the player cards at the screen edges don't cover the fighters
+  f.spread = damp(f.spread ?? 1, room && room.phase === 'lobby' ? 0.5 : 1, 3, dt);
+  f.root.position.x = f.baseX * f.spread + f.facing * (drift - f.knock);
   const moving = Math.min(1, Math.abs(vx) * 5 + f.knock * 3);
   f.stride = (f.stride || 0) + dt * (4 + Math.abs(vx) * 30) * (moving > 0.05 ? 1 : 0);
   f.legSwing = Math.sin(f.stride) * 0.32 * moving;
@@ -506,7 +518,7 @@ const ZONE_ICON = { high: '▲ HIGH', mid: '► MID', low: '▼ LOW' };
 function telegraph(f, zone) {
   const s = toScreen(f.root.localToWorld(new THREE.Vector3(0, 2.15, 0)));
   const el = document.createElement('div');
-  el.className = 'tele'; el.textContent = ZONE_ICON[zone]; el.style.color = ZONE_COLOR[zone];
+  el.className = 'tele'; el.textContent = `${ZONE_ICON[zone].split(' ')[0]} ${t(`zone.${zone}`)}`; el.style.color = ZONE_COLOR[zone];
   el.style.left = `${s.x}px`; el.style.top = `${s.y}px`;
   $('#floaters').appendChild(el); setTimeout(() => el.remove(), 600);
 }
@@ -517,7 +529,7 @@ function callout(big, small = '', ms = 1200) {
   if (ms) callout.t = setTimeout(() => { el.innerHTML = ''; }, ms);
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const nameOf = (slot) => room?.slots?.[slot]?.name || (slot === 'P1' ? 'Player 1' : 'Player 2');
+const nameOf = (slot) => room?.slots?.[slot]?.name || t(slot === 'P1' ? 'd.p1' : 'd.p2');
 const skinOf = (slot) => skins.find((k) => k.id === room?.slots?.[slot]?.skin) || skins[0];
 const portraitOf = (slot) => {
   const st = room?.slots?.[slot];
@@ -562,26 +574,28 @@ function renderLobby() {
   for (const slot of SLOTS) {
     const st = room.slots[slot];
     const card = $(`#card${slot}`);
-    const label = slot === 'P1' ? 'PLAYER 1' : 'PLAYER 2';
+    const label = t(slot === 'P1' ? 'd.p1' : 'd.p2');
     if (!st.joined) {
-      card.innerHTML = `<h3>${label}</h3><div class="meta">Scan to join with your phone</div><img class="qr" src="/qr/${code}/${slot}" alt="${label} QR" /><span class="badge">WAITING</span>`;
+      card.innerHTML = `<h3>${label}</h3><div class="meta">${t('d.scan')}</div><img class="qr" src="/qr/${code}/${slot}" alt="${label} QR" />
+        <div class="url">${t('d.orCode', { url: esc(`${publicUrl.replace(/^https?:\/\//, '')}/phone`) })}</div>
+        <div class="code">${code.replace(/(\d{3})(\d{3})/, '$1 $2')}</div><span class="badge">${t('d.waiting')}</span>`;
       continue;
     }
     const g = st.gen;
     let scan = '';
     if (g && ['uploading', 'created', 'queueing', 'processing'].includes(g.state)) {
       const pct = Math.min(95, Math.round((g.elapsed / 120) * 100));
-      scan = `<div class="meta">Hi3D is sculpting your face… ${g.elapsed}s</div><div class="bar"><div style="width:${pct}%"></div></div>`;
-    } else if (g?.state === 'done' && st.head) scan = '<div class="meta">Face scanned with Hi3D ✓</div>';
-    else if (g?.state === 'failed') scan = '<div class="meta">Face scan failed: fighting with the skin</div>';
-    else scan = `<div class="meta">${{ name: 'Entering name…', fighter: 'Choosing a fighter…', stage: 'Choosing the stage…', ready: 'Locked in' }[st.step] || 'Getting ready…'}</div>`;
+      scan = `<div class="meta">${t('d.sculpt', { s: g.elapsed })}</div><div class="bar"><div style="width:${pct}%"></div></div>`;
+    } else if (g?.state === 'done' && st.head) scan = `<div class="meta">${t('d.scanned')}</div>`;
+    else if (g?.state === 'failed') scan = `<div class="meta">${t('d.scanFail')}</div>`;
+    else scan = `<div class="meta">${t(['name', 'fighter', 'stage', 'ready'].includes(st.step) ? `d.step.${st.step}` : 'd.step.other')}</div>`;
     card.innerHTML = `<h3>${label}</h3>
       <div class="row"><img class="face" src="${esc(g?.photo || skinOf(slot)?.thumb)}" alt="" />
         <div><div class="who">${esc(nameOf(slot))}</div><div class="meta">${esc(skinOf(slot)?.name)}</div></div></div>
-      ${scan}<span class="badge ${st.ready ? 'ready' : ''}">${st.ready ? 'READY' : 'NOT READY'}</span>`;
+      ${scan}<span class="badge ${st.ready ? 'ready' : ''}">${st.ready ? t('d.ready') : t('d.notReady')}</span>`;
   }
   const stg = stages.find((s) => s.id === room.stage);
-  $('#stageTag').innerHTML = `STAGE <b>${room.stagePick === 'random' ? 'RANDOM' : esc(stg?.name || '')}</b>`;
+  $('#stageTag').innerHTML = `${t('d.stage')} <b>${room.stagePick === 'random' ? t('random') : esc(stg?.name || '')}</b>`;
 }
 
 function renderHudStatic() {
@@ -596,10 +610,10 @@ function renderHudStatic() {
       const p = document.createElement('div'); p.className = `pip ${room.score[slot] > i ? 'on' : ''}`; pips.appendChild(p);
     }
   }
-  $('#clock .r').textContent = `ROUND ${room.round || 1}`;
-  $('#winsP1').textContent = `WINS: ${room.score.P1}`;
-  $('#winsP2').textContent = `WINS: ${room.score.P2}`;
-  $('#mode').textContent = `LOCAL VERSUS · ${esc(stages.find((s) => s.id === room.stage)?.name || '')}`.toUpperCase();
+  $('#clock .r').textContent = t('d.round', { n: room.round || 1 });
+  $('#winsP1').textContent = t('d.wins', { n: room.score.P1 });
+  $('#winsP2').textContent = t('d.wins', { n: room.score.P2 });
+  $('#mode').textContent = t('d.mode', { s: stages.find((s) => s.id === room.stage)?.name || '' }).toUpperCase();
 }
 
 function showVs() {
@@ -615,33 +629,34 @@ function showResults() {
   const w = room.winner;
   const s = room.stats;
   const mins = (room.durationSec / 60).toFixed(1);
-  const row = (label, k) => `<tr><td>${s.P1[k]}</td><td>${label}</td><td>${s.P2[k]}</td></tr>`;
+  const row = (label, k) => `<tr><td>${s.P1[k]}</td><td>${t(label)}</td><td>${s.P2[k]}</td></tr>`;
   $('#results').innerHTML = `<div class="box">
-    <div class="tag">WINNER</div>
+    <div class="tag">${t('d.winner')}</div>
     <div class="big" style="color:${w === 'P1' ? 'var(--p1)' : 'var(--p2)'}">${esc(nameOf(w))}</div>
     <table><tr><th style="color:var(--p1)">${esc(nameOf('P1'))}</th><th></th><th style="color:var(--p2)">${esc(nameOf('P2'))}</th></tr>
-      ${row('SWINGS', 'swings')}${row('HITS', 'hits')}${row('BLOCKS', 'blocks')}${row('PARRIES', 'parries')}${row('DAMAGE', 'damage')}</table>
-    <div class="tag">MATCH TIME ${mins} MIN · ${s.P1.swings + s.P2.swings} SWINGS</div><br/>
-    <div class="hint">PRESS READY ON BOTH PHONES FOR A REMATCH</div></div>`;
+      ${row('d.swings', 'swings')}${row('d.hits', 'hits')}${row('d.blocks', 'blocks')}${row('d.parries', 'parries')}${row('d.damage', 'damage')}</table>
+    <div class="tag">${t('d.matchTime', { m: mins, n: s.P1.swings + s.P2.swings })}</div><br/>
+    <div class="hint">${t('d.rematch')}</div></div>`;
   $('#results').classList.remove('hidden');
 }
 
 let lastPhase = null;
 function onPhase(prev, phase) {
   $('#lobby').classList.toggle('hidden', phase !== 'lobby');
+  $('#langBtn').classList.toggle('hidden', phase !== 'lobby' && phase !== 'matchEnd');
   $('#hud').classList.toggle('hidden', phase === 'lobby');
   $('#footer').classList.toggle('hidden', phase === 'lobby' || phase === 'matchEnd');
   $('#results').classList.toggle('hidden', phase !== 'matchEnd');
   if (phase === 'lobby') {
     commentary.lobby();
-    camFocus = null; duckMusic(false);
+    camFocus = null;
     for (const s of SLOTS) Object.assign(fighters[s], { ko: false, win: false, action: null, powerGlow: false });
   }
   if (phase === 'countdown') {
-    camFocus = null; duckMusic(true);
+    camFocus = null;
     for (const s of SLOTS) Object.assign(fighters[s], { ko: false, win: false, action: null, guard: 'mid', powerGlow: false });
     const final = SLOTS.every((s) => room.score[s] === room.roundsToWin - 1);
-    const label = final ? 'FINAL ROUND' : `ROUND ${room.round}`;
+    const label = final ? t('d.final') : t('d.round', { n: room.round });
     const go = () => { callout(label, '', 1300); sfx.beep(false); commentary.round({ round: room.round, final, score: room.score }); };
     if (room.round === 1) {
       showVs(); sfx.gong();
@@ -650,15 +665,17 @@ function onPhase(prev, phase) {
       setTimeout(go, 1600);
     } else go();
   }
-  if (phase === 'fight') { callout('FIGHT!', '', 900); sfx.gong(); sfx.beep(true); commentary.fight(); }
-  if (phase === 'matchEnd') { showResults(); commentary.matchEnd({ winner: room.winner, stats: room.stats }); duckMusic(false); }
+  if (phase === 'fight') { callout(t('d.fight'), '', 900); sfx.gong(); sfx.beep(true); commentary.fight(); }
+  if (phase === 'matchEnd') { camFocus = null; showResults(); commentary.matchEnd({ winner: room.winner, stats: room.stats }); }
+  setMusic(musicFor(phase));
 }
 
 // ====================================================================================
 // Networking
 // ====================================================================================
 socket.emit('display:create', (res) => {
-  code = res.code; cfg = res.config; skins = res.skins; stages = res.stages;
+  code = res.code; cfg = res.config; skins = res.skins; stages = res.stages; publicUrl = res.publicUrl || location.origin;
+  $('#roomCode').textContent = code.replace(/(\d{3})(\d{3})/, '$1 $2');
   setCommentaryMode(cfg.commentary || 'announcer');
   for (const s of SLOTS) {
     fighters[s] = makeFighter(s);
@@ -707,7 +724,7 @@ socket.on('state', (s) => {
 socket.on('guard', ({ slot, zone }) => {
   const f = fighters[slot]; if (!f) return;
   f.guard = zone;
-  const tag = $(`#hud${slot} .guardTag`); tag.textContent = zone.toUpperCase(); tag.style.color = ZONE_COLOR[zone];
+  const tag = $(`#hud${slot} .guardTag`); tag.textContent = t(`zone.${zone}`); tag.style.color = ZONE_COLOR[zone];
 });
 
 // An attack shows a readable wind-up at its height first, then the swing.
@@ -716,7 +733,7 @@ socket.on('strike', ({ slot, zone, power }) => {
   play(f, WINDUP[zone], 280, 11);
   telegraph(f, zone);
   commentary.strikeStart({ slot, power });
-  if (power) { callout('POWER STRIKE', '', 700); ring(f.body.localToWorld(new THREE.Vector3(0, 1.1, 0)), 0xffcf4a); }
+  if (power) { callout(t('d.power'), '', 700); ring(f.body.localToWorld(new THREE.Vector3(0, 1.1, 0)), 0xffcf4a); }
   setTimeout(() => {
     play(f, STRIKE[zone], 330, 26);
     f.trail.until = performance.now() + 260;
@@ -745,19 +762,19 @@ socket.on('result', (r) => {
   } else if (r.type === 'block') {
     const clash = swordPoint(def, 0.7);
     hitStop(60); shake(0.06); burst(clash, 0xffd27a, 35, 3); flash(def, 0x332200, 80);
-    floater(def, 'BLOCK', '#ffcf4a'); sfx.clang();
+    floater(def, t('d.block'), '#ffcf4a'); sfx.clang();
     kick(def, { hz: -1.6, hy: 0.8, lean: -2 }, 0.1); kick(att, { hz: -1.8, lean: -2.5 }, 0.06);
     play(def, { ...GUARD[def.guard], lunge: -0.14, lean: -0.08 }, 220, 18);
     setTimeout(() => play(att, { ...GUARD[att.guard], lunge: -0.08, lean: -0.12 }, 250, 14), 40);
   } else if (r.type === 'parry') {
     const clash = swordPoint(def, 0.7);
     hitStop(130); shake(0.09); burst(clash, 0x7fe3ff, 60, 4); ring(clash, 0x5fd0ff);
-    floater(def, 'PARRY!', '#5fd0ff'); sfx.parry();
+    floater(def, t('d.parry'), '#5fd0ff'); sfx.parry();
     play(def, { ...GUARD[def.guard], pitch: GUARD[def.guard].pitch - 0.9, hz: 0.5, lunge: 0.12 }, 260, 22);
     att.stunUntil = performance.now() + cfg.combat.parryStunMs;
     kick(att, { lean: -6, twist: -4, hy: 2 }, 0.3); kick(def, { lunge: 2, twist: 3 });
     play(att, pose({ hx: -0.2, hy: 1.5, hz: -0.1, pitch: -1.2, roll: -0.6, lean: -0.3, lunge: -0.35, sway: 0.25, twist: -0.3 }), cfg.combat.parryStunMs, 16);
-    floater(att, 'STUNNED', '#9fb4ff', 2.2);
+    floater(att, t('d.stunned'), '#9fb4ff', 2.2);
   }
 });
 
@@ -768,13 +785,13 @@ socket.on('round:end', ({ winner, reason }) => {
     fighters[loser].ko = true; fighters[loser].action = null;
     camFocus = fighters[loser].root.position.clone().add(new THREE.Vector3(0, 0.8, 0));
     slowMo(0.3, 900); shake(0.3); sfx.ko();
-    callout('K.O.', '', 1700);
+    callout(t('d.ko'), '', 1700);
   } else {
-    callout('TIME', '', 1500);
+    callout(t('d.time'), '', 1500);
   }
   setTimeout(() => {
     if (winner) { fighters[winner].win = true; fighters[winner].action = null; }
-    callout(winner ? `${esc(nameOf(winner))}` : 'DRAW', winner ? 'WINS THE ROUND' : '', 1600);
+    callout(winner ? `${esc(nameOf(winner))}` : t('d.draw'), winner ? t('d.winsRound') : '', 1600);
   }, 1500);
 });
 

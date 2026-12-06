@@ -101,7 +101,7 @@
     #footer { position: fixed; bottom: 12px; left: 24px; right: 24px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; font-size: 14px; letter-spacing: .25em; text-shadow: 0 2px 6px #000; }
     #footer .p1, #footer .p2 { font-family: 'Teko'; font-size: 30px; letter-spacing: .08em; color: var(--accent); }
     #mode { opacity: .85; }
-    #sound { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); font-size: 12px; letter-spacing: .2em; opacity: .7; pointer-events: none; }
+    #sound { position: fixed; top: 20px; left: 22px; font-size: 12px; letter-spacing: .2em; opacity: .8; pointer-events: none; padding: 4px 10px; border: 1px dashed var(--line); animation: pulse .8s infinite alternate; }
 
     /* ---------- VS splash ---------- */
     #vs { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
@@ -120,6 +120,19 @@
     #results td, #results th { padding: 6px 22px; border-bottom: 1px solid var(--line); }
     #results th { font-family: 'Teko'; font-size: 30px; font-weight: 600; }
     #results .hint { letter-spacing: .25em; opacity: .8; font-size: 14px; }
+
+    /* ---------- Lobby extras: room code, steps, language ---------- */
+    #title .big { animation: glow 2.4s ease-in-out infinite alternate; }
+    @keyframes glow { from { filter: drop-shadow(0 6px 0 rgba(0,0,0,.5)) drop-shadow(0 0 0 rgba(255,140,60,0)); } to { filter: drop-shadow(0 6px 0 rgba(0,0,0,.5)) drop-shadow(0 0 22px rgba(255,140,60,.55)); } }
+    #roomTag { display: inline-flex; gap: 14px; align-items: baseline; margin-top: 10px; padding: 4px 22px; background: var(--glass); border: 1px solid var(--line); border-bottom: 3px solid var(--gold); transform: skewX(-10deg); }
+    #roomTag span { letter-spacing: .3em; font-size: 13px; opacity: .8; }
+    #roomTag b { font-family: 'Teko'; font-size: 46px; letter-spacing: .18em; color: var(--gold); line-height: 1; }
+    #steps4 { margin-top: 10px; font-size: 14px; letter-spacing: .14em; text-transform: uppercase; opacity: .9; }
+    #steps4 b { display: inline-grid; place-items: center; width: 22px; height: 22px; margin: 0 4px 0 10px; background: var(--gold); color: #1a1205; font-family: 'Teko'; font-size: 18px; transform: skewX(-10deg); }
+    .card .code { font-family: 'Teko'; font-size: 40px; letter-spacing: .14em; color: var(--gold); line-height: 1; }
+    .card .url { font-size: 12px; opacity: .85; word-break: break-all; }
+    #privacyLine { text-align: center; font-size: 12px; letter-spacing: .08em; opacity: .6; margin-top: 8px; }
+    #langBtn { position: fixed; top: 16px; right: 18px; z-index: 40; font-family: 'Teko'; font-size: 20px; letter-spacing: .12em; color: var(--ink); background: var(--glass); border: 1px solid var(--line); padding: 2px 14px; cursor: pointer; }
   </style>
   <script type="importmap">
     { "imports": {
@@ -154,20 +167,24 @@
   </div>
 
   <div id="lobby">
-    <div id="title"><div class="big">DUEL<span class="ici">ICIOUS</span></div><div class="tagline">YOUR FACE · YOUR FIGHTER · YOUR PHONE IS THE SWORD</div></div>
+    <div id="title"><div class="big">DUEL<span class="ici">ICIOUS</span></div><div class="tagline" data-i18n="d.tagline"></div>
+      <div id="roomTag"><span>ROOM</span><b id="roomCode">······</b></div>
+      <div id="steps4" data-i18n-html="d.steps"></div></div>
     <div id="cards">
       <div class="card p1" id="cardP1"></div>
       <div class="card p2" id="cardP2"></div>
     </div>
     <div id="stageTag"></div>
     <div id="howto">
-      <span><b>TILT</b>to guard high · mid · low</span>
-      <span><b>SWING</b>to strike at your guard height</span>
-      <span><b>TWIST</b>to parry just before impact</span>
+      <span data-i18n-html="d.how.tilt"></span>
+      <span data-i18n-html="d.how.swing"></span>
+      <span data-i18n-html="d.how.twist"></span>
     </div>
+    <div id="privacyLine" data-i18n="d.privacy"></div>
   </div>
+  <button id="langBtn"></button>
   <div id="commentary"></div>
-  <div id="sound">CLICK ANYWHERE TO ENABLE SOUND</div>
+  <div id="sound" data-i18n="d.sound"></div>
 
   <div id="footer" class="hidden"><span id="winsP1" class="p1"></span><span id="mode"></span><span id="winsP2" class="p2"></span></div>
   <div id="vs" class="hidden"></div>
