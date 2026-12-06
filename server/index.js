@@ -34,7 +34,6 @@ const SKIN_DEFS = [
   { id: 'silat', name: 'Pendekar', file: 'silat', headCut: 0.855, headHeight: 0.19 },
   { id: 'street', name: 'Street Ace', file: 'street', headCut: 0.855, headHeight: 0.19 },
   { id: 'brawler', name: 'Brawler', file: 'brawler', headCut: 0.855, headHeight: 0.19 },
-  { id: 'cyber', name: 'Neon Guard', file: 'cyber', headCut: 0.855, headHeight: 0.19 },
   { id: 'red', name: 'Crimson Knight', file: 'p1', headCut: 0.6, headHeight: 0.42 },
   { id: 'blue', name: 'Azure Blade', file: 'p2', headCut: 0.6, headHeight: 0.42 },
 ];
