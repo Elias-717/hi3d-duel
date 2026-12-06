@@ -50,10 +50,39 @@
     "timeoutSec": 420,
     "headCutFrac": 0.6,
     "headHeightFrac": 0.42,
-    "_rigNote": "Limb-rigged bodies: the Portrait bust is cut at the neck (found automatically, never below keepTopFrac of its height), sized to rigHeadScale x the body's own Head part, with its top at the top of the body's own head (headLiftFrac of its height moves it up/down).",
+    "_rigNote": "Limb-rigged bodies: the Portrait bust is cut before the neck widens into the shoulders, then fitted to the body's head height and width. Its base sits at the rig neck; headLiftFrac moves it up/down by a fraction of its fitted height.",
     "keepTopFrac": 0.9,
-    "rigHeadScale": 0.85,
-    "headLiftFrac": -0.06
+    "neckShoulderRatio": 1.08,
+    "rigHeadScale": 0.82,
+    "rigHeadWidthFrac": 0.9,
+    "headLiftFrac": 0.1
+  },
+  "rigGrip": {
+    "_note": "Hand pose calibration for split-arm rigs. Finger deformation is off unless a skin is calibrated; fingerLength, curlRadius, and gripOffset are fractions of arm length.",
+    "default": {
+      "curlEnabled": false,
+      "fingerLength": 0.1,
+      "curlRadius": 0.03,
+      "curlMax": 3,
+      "palmSign": 1,
+      "gripOffset": 0
+    },
+    "skins": {
+      "elias": {
+        "curlEnabled": true,
+        "fingerLength": 0.12,
+        "curlRadius": 0.024,
+        "curlMax": 3.2,
+        "gripOffset": 0.008
+      },
+      "josta": {
+        "curlEnabled": true,
+        "fingerLength": 0.11,
+        "curlRadius": 0.026,
+        "curlMax": 3.1,
+        "gripOffset": 0.005
+      }
+    }
   },
   "commentary": "full"
 }

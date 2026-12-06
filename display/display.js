@@ -13,6 +13,7 @@ let cfg = null;
 let skins = [];
 let stages = [];
 let room = null;
+let displayConfigPromise = null;
 // Dev aid for tuning the face fit: /display/?head=/generated/x.glb puts that head on both fighters
 const DEV_HEAD = new URLSearchParams(location.search).get('head');
 let code = null;
@@ -36,6 +37,17 @@ function setView(v) { view = v; closeSheet(); applyView(); if (v === 'select' &&
 function markMenu() { document.querySelectorAll('#menuList li').forEach((li, i) => li.classList.toggle('on', i === menuIdx)); }
 function sheet(html) { $('#sheetBody').innerHTML = html; $('#sheet').classList.remove('hidden'); }
 function closeSheet() { $('#sheet').classList.add('hidden'); }
+function loadDisplayConfig() {
+  if (!displayConfigPromise) {
+    displayConfigPromise = fetch('/shared/config.json', { cache: 'no-store' }).then(async (response) => {
+      if (!response.ok) throw new Error(`Failed to load display config (${response.status})`);
+      const config = await response.json();
+      if (!config.selfie || !config.rigGrip) throw new Error('Display config is missing model tuning settings');
+      return config;
+    });
+  }
+  return displayConfigPromise;
+}
 function menuAct(act) {
   sfx.select();
   if (act === 'versus') setView('select');
@@ -92,7 +104,10 @@ const CAM_LOOK = new THREE.Vector3(0, 1.05, 0);
 // Lobby cameras: main menu close-up (fighters on the right half) and the character-select wide shot
 const CAM_MENU = { pos: new THREE.Vector3(-0.15, 1.42, 2.35), look: new THREE.Vector3(0.95, 1.32, 0) };
 const CAM_SEL = { pos: new THREE.Vector3(0, 1.05, 3.7), look: new THREE.Vector3(0, 0.98, 0) };
-const MENU_SPOT = { P1: { x: 0.72, z: 0.55, ry: 0.95 }, P2: { x: 1.75, z: -0.7, ry: -1.25 } }; // facing each other
+const MENU_SPOT = {
+  P1: { x: 0.72, z: 0.45, ry: Math.PI / 2 },
+  P2: { x: 1.65, z: 0.45, ry: -Math.PI / 2 },
+}; // Side by side so both fighters face each other.
 camera.position.copy(CAM_BASE);
 
 // Stage backdrops (Hi3D text-to-image), switched live from the phones' stage select
@@ -362,11 +377,13 @@ async function setFighterModel(f, skinId, headUrl) {
   try { bodyObj = await loadGLB(skin.model); } catch { bodyObj = placeholderFighter(color); }
   let headObj = null;
   if (headUrl) { try { headObj = await loadGLB(headUrl); } catch { headObj = null; } }
+  const tuning = await loadDisplayConfig();
   if (id !== f.loadId) return; // a newer choice arrived while loading
 
   fitHeight(bodyObj, H);
   f.model.clear();
-  f.rig = buildRig(bodyObj); // Hi3D character split -> per-limb animation
+  const gripProfile = { ...tuning.rigGrip.default, ...tuning.rigGrip.skins[skin.id] };
+  f.rig = buildRig(bodyObj, gripProfile); // Hi3D character split -> per-limb animation
   f.model.add(f.rig ? f.rig.root : bodyObj);
   f.mats = [];
   f.hasHead = Boolean(headObj) && !f.rig; // rigged bodies swap the Head part instead of clipping
@@ -381,13 +398,16 @@ async function setFighterModel(f, skinId, headUrl) {
   });
   if (headObj) {
     if (f.rig) {
-      // Hi3D Portrait returns a bust (head + collar + shoulders). Keep the head and some neck, then size it
-      // to the body's own Head part so it fits any skin.
-      trimBelow(headObj, cfg.selfie.keepTopFrac ?? 0.9);
-      fitHeight(headObj, f.rig.headH * (cfg.selfie.rigHeadScale ?? 0.85));
-      // Line the scanned head's top up with the top of the body's own head (+ headLiftFrac of its height)
-      const h = f.rig.headH * (cfg.selfie.rigHeadScale ?? 0.85);
-      headObj.userData.lift = f.rig.headTop - h + h * (cfg.selfie.headLiftFrac ?? 0);
+      const selfie = tuning.selfie;
+      trimBelow(headObj, selfie.keepTopFrac ?? 0.9, selfie.neckShoulderRatio ?? 1.08);
+      headObj.updateMatrixWorld(true);
+      const scannedSize = new THREE.Box3().setFromObject(headObj).getSize(new THREE.Vector3());
+      if (!(scannedSize.x > 0 && scannedSize.y > 0)) throw new Error(`Scanned head for ${skin.id} has invalid bounds`);
+      const heightLimit = f.rig.headH * (selfie.rigHeadScale ?? 0.8);
+      const widthLimit = f.rig.headW * (selfie.rigHeadWidthFrac ?? 0.82) * scannedSize.y / scannedSize.x;
+      const h = Math.min(heightLimit, widthLimit);
+      fitHeight(headObj, h);
+      headObj.userData.lift = h * (selfie.headLiftFrac ?? -0.06);
     } else {
       fitHeight(headObj, (skin?.headHeight ?? cfg.selfie.headHeightFrac) * H);
     }
@@ -527,7 +547,7 @@ function findGuard(obj) {
 // Each part is re-parented under a pivot at its joint; no skeleton or skinning needed.
 // ====================================================================================
 const RIG_PARTS = ['Head', 'Torso', 'LeftArm', 'RightArm', 'LeftLeg', 'RightLeg'];
-function buildRig(obj) {
+function buildRig(obj, gripProfile) {
   const parts = {};
   obj.traverse((o) => { if (o.isMesh && RIG_PARTS.includes(o.name)) parts[o.name] = o; });
   if (RIG_PARTS.some((n) => !parts[n])) return null;
@@ -571,44 +591,93 @@ function buildRig(obj) {
   // Thumb direction at rest: A-pose hands hang with the thumbs forward (+Z)
   const thumbOf = (rest) => new THREE.Vector3(0, 0, 1).addScaledVector(rest, -rest.z).normalize();
   const thumbR = thumbOf(restR); const thumbL = thumbOf(restL);
-  const rElbow = splitArm(rArm, parts.RightArm, restR, lenR);
-  const lElbow = splitArm(lArm, parts.LeftArm, restL, lenL);
+  // Palms face the thighs at rest (toward the body centre)
+  const palmOf = (pivot) => new THREE.Vector3((Math.sign(tc.x - pivot.position.x) || 1) * gripProfile.palmSign, 0, 0);
+  const rElbow = splitArm(rArm, parts.RightArm, restR, lenR, palmOf(rArm), gripProfile);
+  const lElbow = splitArm(lArm, parts.LeftArm, restL, lenL, palmOf(lArm), gripProfile);
   rLeg.attach(parts.RightLeg); lLeg.attach(parts.LeftLeg);
   waist.attach(neck); waist.attach(rArm); waist.attach(lArm); // upper body follows the waist
-  return { root, waist, neck, rArm, lArm, rElbow, lElbow, thumbR, thumbL, rLeg, lLeg, restR, restL, lenR, lenL, legLen: size(B.RightLeg).y, head: parts.Head, headH: size(B.Head).y, headTop: size(B.Head).y * 0.9 }; // neck joint sits 10% up the head part
+  return { root, waist, neck, rArm, lArm, rElbow, lElbow, thumbR, thumbL, rLeg, lLeg, restR, restL, lenR, lenL, legLen: size(B.RightLeg).y, head: parts.Head, headH: size(B.Head).y, headW: size(B.Head).x }; // neck joint sits 10% up the head part
 }
 
-// Elbow sits ELBOW_K of the way from shoulder to hand. Triangles near the cut go into both halves (overlap), so
-// no gap opens when the elbow bends. Both halves share the vertex buffers; only the index differs.
-const ELBOW_K = 0.47;
-function splitArm(pivot, part, restDir, len) {
+// Each Hi3D arm is one rigid mesh. Skin it to a small bone chain so it bends without tearing:
+// shoulder (the pivot) -> elbow (bend only) -> TWIST_T.length twist bones that share the wrist turn along the forearm.
+// Weights blend linearly between neighbouring bones (anchors in arm-length fractions), so the skin stays closed when
+// the elbow bends, and the forearm turns like a real one instead of pinching at the elbow.
+const ELBOW_K = 0.47; const ELBOW_BLEND = 0.07;
+const TWIST_T = [0.62, 0.74, 0.86];
+function splitArm(pivot, part, restDir, len, palmN, gripProfile) {
   part.updateMatrix();
+  part.geometry = part.geometry.clone(); // the geometry is shared with the cached GLB: skin a copy
   const g = part.geometry; const pos = g.attributes.position; const v = new THREE.Vector3();
   const tt = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) tt[i] = v.fromBufferAttribute(pos, i).applyMatrix4(part.matrix).dot(restDir) / len;
-  const idx = g.index ? g.index.array : null; const n = idx ? idx.length : pos.count;
-  const up = []; const lo = [];
-  for (let i = 0; i < n; i += 3) {
-    const a = idx ? idx[i] : i; const b = idx ? idx[i + 1] : i + 1; const c = idx ? idx[i + 2] : i + 2;
-    const t = (tt[a] + tt[b] + tt[c]) / 3;
-    if (t < ELBOW_K + 0.04) up.push(a, b, c);
-    if (t > ELBOW_K - 0.04) lo.push(a, b, c);
-  }
-  const sub = (list) => {
-    const ng = new THREE.BufferGeometry();
-    for (const [name, attr] of Object.entries(g.attributes)) ng.setAttribute(name, attr);
-    ng.setIndex(list); ng.boundingSphere = g.boundingSphere?.clone() || null; ng.boundingBox = g.boundingBox?.clone() || null;
-    return ng;
-  };
-  part.geometry = sub(up);
-  const elbow = new THREE.Group();
+  const hand = curlFingers(part, restDir, palmN, len, tt, gripProfile);
+
+  const elbow = new THREE.Bone();
   elbow.position.copy(restDir).multiplyScalar(len * ELBOW_K);
   pivot.add(elbow);
-  const fore = new THREE.Mesh(sub(lo), part.material);
-  fore.name = `${part.name}Lower`;
-  fore.position.copy(part.position).sub(elbow.position); fore.quaternion.copy(part.quaternion); fore.scale.copy(part.scale);
-  elbow.add(fore);
+  const twist = []; let parent = elbow;
+  for (let k = 0; k < TWIST_T.length; k++) { const b = new THREE.Bone(); parent.add(b); twist.push(b); parent = b; } // all on the forearm axis
+
+  // Bone k has full weight at anchors[k]; in between, two neighbours share the vertex
+  const anchors = [ELBOW_K - ELBOW_BLEND, ELBOW_K + ELBOW_BLEND, ...TWIST_T];
+  const last = anchors.length - 1;
+  const si = new Uint16Array(pos.count * 4); const sw = new Float32Array(pos.count * 4);
+  for (let i = 0; i < pos.count; i++) {
+    const t = tt[i];
+    if (t <= anchors[0]) { si[i * 4] = 0; sw[i * 4] = 1; continue; }
+    if (t >= anchors[last]) { si[i * 4] = last; sw[i * 4] = 1; continue; }
+    let j = 0; while (t > anchors[j + 1]) j++;
+    let u = (t - anchors[j]) / (anchors[j + 1] - anchors[j]);
+    if (j === 0) u = u * u * (3 - 2 * u); // smooth the elbow crease
+    si[i * 4] = j; si[i * 4 + 1] = j + 1; sw[i * 4] = 1 - u; sw[i * 4 + 1] = u;
+  }
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+
+  const arm = new THREE.SkinnedMesh(g, part.material);
+  arm.name = part.name;
+  arm.position.copy(part.position); arm.quaternion.copy(part.quaternion); arm.scale.copy(part.scale);
+  arm.frustumCulled = false; // bounds don't follow the bones
+  pivot.add(arm); part.removeFromParent();
+  let top = pivot; while (top.parent) top = top.parent;
+  top.updateMatrixWorld(true); // bind in the rest pose
+  arm.bind(new THREE.Skeleton([pivot, elbow, ...twist]));
+  elbow.userData.hand = hand;
+  elbow.userData.twist = twist;
   return elbow;
+}
+
+// Hi3D hands are open (A-pose). Bend only the distal hand vertices around a handle-sized circle.
+function curlFingers(part, restDir, palmN, len, tt, gripProfile) {
+  if (!gripProfile.curlEnabled || !palmN) return { k: 0.92, r: 0, offset: 0, palm: null };
+  const g = part.geometry;
+  let tmax = 0; for (let i = 0; i < tt.length; i++) tmax = Math.max(tmax, tt[i]);
+  const tK = tmax - gripProfile.fingerLength; const Rc = gripProfile.curlRadius * len;
+  // The attributes are shared with the cached GLB: edit copies
+  const pos = g.attributes.position.clone(); g.setAttribute('position', pos);
+  const nrm = g.attributes.normal ? g.attributes.normal.clone() : null; if (nrm) g.setAttribute('normal', nrm);
+  const U = restDir; const W = palmN.clone().addScaledVector(U, -palmN.dot(U)).normalize(); const A = U.clone().cross(W).normalize();
+  const M = part.matrix; const Mi = M.clone().invert();
+  const NM = new THREE.Matrix3().getNormalMatrix(M); const NMi = new THREE.Matrix3().getNormalMatrix(Mi);
+  const p = new THREE.Vector3(); const n = new THREE.Vector3(); const q = new THREE.Quaternion();
+  for (let i = 0; i < pos.count; i++) {
+    if (tt[i] <= tK) continue;
+    p.fromBufferAttribute(pos, i).applyMatrix4(M);
+    const s = (tt[i] - tK) * len; const w = p.dot(W); const a = p.dot(A);
+    const phi = Math.min(s / Rc, gripProfile.curlMax); const extra = Math.max(0, s - gripProfile.curlMax * Rc); const r = Rc - w;
+    const u2 = tK * len + r * Math.sin(phi) + extra * Math.cos(phi);
+    const w2 = Rc - r * Math.cos(phi) + extra * Math.sin(phi);
+    p.copy(U).multiplyScalar(u2).addScaledVector(W, w2).addScaledVector(A, a).applyMatrix4(Mi);
+    pos.setXYZ(i, p.x, p.y, p.z);
+    if (nrm) {
+      n.fromBufferAttribute(nrm, i).applyMatrix3(NM).applyQuaternion(q.setFromAxisAngle(A, phi)).applyMatrix3(NMi).normalize();
+      nrm.setXYZ(i, n.x, n.y, n.z);
+    }
+  }
+  g.boundingSphere = null; g.computeBoundingSphere();
+  return { k: tK, r: Rc, offset: gripProfile.gripOffset * len, palm: W };
 }
 
 const _v1 = new THREE.Vector3(); const _v2 = new THREE.Vector3(); const _q = new THREE.Quaternion();
@@ -643,18 +712,21 @@ function reachArm(pivot, elbow, restDir, len, target, pole, palmK = 0.92) {
   return aimArm(elbow, restDir, b, S.addScaledVector(dir, dist));
 }
 
-// Wrist: turn the forearm about its own axis so the thumb points up the blade (hammer grip around the handle)
+// Wrist: turn the forearm about its own axis so the thumb points up the blade (hammer grip around the handle).
+// The turn is shared by the twist bones, so the forearm skin twists gradually toward the wrist.
 const _qT = new THREE.Quaternion();
 function gripTwist(elbow, restDir, thumbRest, bladeDir) {
-  elbow.getWorldQuaternion(_qT);
+  elbow.getWorldQuaternion(_qT); // the elbow itself only bends (reachArm resets it every frame)
   const F = restDir.clone().applyQuaternion(_qT);
   const T = thumbRest.clone().applyQuaternion(_qT); T.addScaledVector(F, -T.dot(F));
   const D = bladeDir.clone().addScaledVector(F, -bladeDir.dot(F));
   if (D.lengthSq() < 1e-4 || T.lengthSq() < 1e-6) return;
   T.normalize(); D.normalize();
   const ang = Math.atan2(T.clone().cross(D).dot(F), T.dot(D));
-  elbow.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(restDir, ang));
+  const tw = elbow.userData.twist;
+  for (const b of tw) b.quaternion.setFromAxisAngle(restDir, ang / tw.length);
 }
+const wristOf = (elbow) => elbow.userData.twist[elbow.userData.twist.length - 1];
 
 function animateRig(f, c, dt) {
   const R = f.rig;
@@ -678,17 +750,32 @@ function animateRig(f, c, dt) {
   // Arms: sword hand reaches for the sword pose, off hand joins it lower on the grip
   f.body.updateMatrixWorld(true);
   const target = f.swordPivot.getWorldPosition(new THREE.Vector3());
-  // Elbows bend down, back and a little outward (body frame: +Z = toward the opponent, sword hand = -X)
+  // Elbows bend down and outward, slightly forward (body frame: +Z = toward the opponent, sword hand = -X).
+  // Pulling them backward folded the arm into the torso when the hands sit in front of the belly.
   const pole = (pivot, side) => pivot.getWorldPosition(new THREE.Vector3())
-    .add(new THREE.Vector3(side * 0.45, -1, -0.75).transformDirection(f.body.matrixWorld));
-  const handR = R.rElbow ? reachArm(R.rArm, R.rElbow, R.restR, R.lenR, target, pole(R.rArm, -1)) : aimArm(R.rArm, R.restR, R.lenR, target);
+    .add(new THREE.Vector3(side * 0.7, -1, 0.15).transformDirection(f.body.matrixWorld));
+  // The handle runs through the curled fingers: it sits CURL_R off the knuckle line, on the palm side
+  const hR = R.rElbow?.userData.hand; const hL = R.lElbow?.userData.hand;
+  const palmW = (elbow, h) => h.palm.clone().applyQuaternion(wristOf(elbow).getWorldQuaternion(_qT));
+  const handR = R.rElbow ? reachArm(R.rArm, R.rElbow, R.restR, R.lenR, target, pole(R.rArm, -1), hR.k) : aimArm(R.rArm, R.restR, R.lenR, target);
   f.swordPivot.position.copy(f.body.worldToLocal(handR.clone()));
   f.swordPivot.updateMatrixWorld(true);
   const blade = new THREE.Vector3(0, 1, 0).transformDirection(f.swordHolder.matrixWorld);
-  if (R.rElbow) gripTwist(R.rElbow, R.restR, R.thumbR, blade);
+  if (R.rElbow) {
+    gripTwist(R.rElbow, R.restR, R.thumbR, blade);
+    if (hR.palm) { R.rElbow.updateMatrixWorld(true); f.swordPivot.position.copy(f.body.worldToLocal(handR.clone().addScaledVector(palmW(R.rElbow, hR), hR.r + hR.offset))); f.swordPivot.updateMatrixWorld(true); }
+  }
   const grip = f.swordHolder.localToWorld(new THREE.Vector3(0, f.grip?.back ?? 0.03, 0)); // back hand above the pommel
-  if (R.lElbow) { reachArm(R.lArm, R.lElbow, R.restL, R.lenL, grip, pole(R.lArm, 1)); R.lArm.updateMatrixWorld(true); gripTwist(R.lElbow, R.restL, R.thumbL, blade); }
-  else aimArm(R.lArm, R.restL, R.lenL, grip);
+  if (R.lElbow) {
+    // Two passes: the palm direction is only known once the forearm has turned
+    let knuckle = grip;
+    for (let k = 0; k < 2; k++) {
+      reachArm(R.lArm, R.lElbow, R.restL, R.lenL, knuckle, pole(R.lArm, 1), hL.k); R.lArm.updateMatrixWorld(true);
+      gripTwist(R.lElbow, R.restL, R.thumbL, blade); R.lElbow.updateMatrixWorld(true);
+      if (!hL.palm) break;
+      knuckle = grip.clone().addScaledVector(palmW(R.lElbow, hL), -(hL.r + hL.offset));
+    }
+  } else aimArm(R.lArm, R.restL, R.lenL, grip);
 }
 
 function flash(f, color, ms = 110) {
