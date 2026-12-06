@@ -757,6 +757,20 @@ function animateRig(f, c, dt) {
   // The handle runs through the curled fingers: it sits CURL_R off the knuckle line, on the palm side
   const hR = R.rElbow?.userData.hand; const hL = R.lElbow?.userData.hand;
   const palmW = (elbow, h) => h.palm.clone().applyQuaternion(wristOf(elbow).getWorldQuaternion(_qT));
+  // Two-handed grip: if either hand would fall short of the handle, pull the sword in toward that shoulder
+  // (arms stay bent a little), so both hands always close on it instead of hanging in the air.
+  if (R.rElbow && R.lElbow) {
+    const SR = R.rArm.getWorldPosition(new THREE.Vector3()); const SL = R.lArm.getWorldPosition(new THREE.Vector3());
+    const back = f.swordHolder.localToWorld(new THREE.Vector3(0, f.grip?.back ?? 0.03, 0)).sub(target); // pivot -> back hand
+    const reachR = R.lenR * hR.k * 0.95; const reachL = R.lenL * hL.k * 0.93;
+    const d = new THREE.Vector3();
+    for (let k = 0; k < 4; k++) {
+      d.copy(target).add(back).sub(SL); let ex = d.length() - reachL;
+      if (ex > 0) target.addScaledVector(d.normalize(), -ex);
+      d.copy(target).sub(SR); ex = d.length() - reachR;
+      if (ex > 0) target.addScaledVector(d.normalize(), -ex);
+    }
+  }
   const handR = R.rElbow ? reachArm(R.rArm, R.rElbow, R.restR, R.lenR, target, pole(R.rArm, -1), hR.k) : aimArm(R.rArm, R.restR, R.lenR, target);
   f.swordPivot.position.copy(f.body.worldToLocal(handR.clone()));
   f.swordPivot.updateMatrixWorld(true);
