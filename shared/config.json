@@ -47,7 +47,7 @@
     "model": "scene-portraitv2.1",
     "resolution": "1536profast",
     "face": 100000,
-    "timeoutSec": 420,
+    "timeoutSec": 600,
     "headCutFrac": 0.6,
     "headHeightFrac": 0.42,
     "_rigNote": "Limb-rigged bodies: the Portrait bust is cut before the neck widens into the shoulders, then fitted to the body's head height and width. Its base sits at the rig neck; headLiftFrac moves it up/down by a fraction of its fitted height.",
