@@ -79,8 +79,11 @@ const io = new Server(server, { cors: { origin: '*' } });
 
 const rooms = new Map();
 
+// 6-digit numeric room code: typed on the phone if the QR scan fails (no letters to mix up)
 function newCode() {
-  return Math.random().toString(36).slice(2, 6).toUpperCase();
+  let c;
+  do c = String(Math.floor(100000 + Math.random() * 900000)); while (rooms.has(c));
+  return c;
 }
 
 function newStats() {
@@ -229,9 +232,17 @@ io.on('connection', (socket) => {
   });
 
   // Phone joins a slot
+  // Manual join: which slots of a typed room code are still free
+  socket.on('room:peek', ({ room } = {}, ack) => {
+    const r = rooms.get(String(room || '').replace(/\D/g, ''));
+    if (!r) return ack?.({ ok: false });
+    ack?.({ ok: true, free: SLOTS.filter((s) => !r.players[s]) });
+  });
+
   socket.on('phone:join', ({ room, slot } = {}, ack) => {
+    room = String(room || '').replace(/\D/g, '');
     const r = rooms.get(room);
-    if (!r || !SLOTS.includes(slot)) return ack?.({ ok: false, error: 'Room not found. Scan the QR code on the laptop again.' });
+    if (!r || !SLOTS.includes(slot)) return ack?.({ ok: false, error: 'Room not found. Check the 6-digit code on the laptop.' });
     r.players[slot] = createPlayer(cfg);
     r.sockets[slot] = socket.id;
     r.slots[slot].ready = false;
