@@ -8,9 +8,10 @@ Built for the **ATOX × TAMAPUSC Malaysia AI Hackathon 2026**, Hi3D Special Trac
 
 ## The player journey
 
-1. **Join**: scan your QR code on the laptop and tap *Start* (allows motion sensors).
+0. **Main menu** (laptop): Versus, How to Play, Language (English / Bahasa Melayu), Privacy, Credits. Arrow keys + Enter or the mouse.
+1. **Join**: scan your QR code on the laptop, or open `/phone` and type the **6-digit room code**, then tap *Start* (allows motion sensors). The laptop switches to the character-select screen.
 2. **Name**: type your fighter name; it appears in the HUD and the announcer says it.
-3. **Fighter**: choose a fighter (realistic Hi3D-generated bodies, including two built from real team members' full-body photos) and optionally upload a face photo. Hi3D's Portrait model sculpts it into a 3D head that replaces the skin's head.
+3. **Fighter**: choose a fighter (realistic Hi3D-generated bodies, including Elias and Josta, built from team members' full-body photos) and optionally take a selfie or upload a face photo (after ticking the consent box). Hi3D's Portrait model sculpts it into a 3D head; the game cuts the bust at the neck automatically and puts the head on whichever body you picked. While it sculpts (1-2 min), the phone plays an animated tutorial of the moves.
 4. **Stage**: choose one of 9 Hi3D-generated stages (or Random). The laptop previews it live.
 5. **Ready**: practise swings and parries with a live meter; tune sensitivity.
 6. **VS → Round 1 → Fight!** Best of 3 rounds, 60 seconds each.
@@ -33,6 +34,8 @@ Stamina, cooldowns and a server-side input buffer stop spam. The server decides 
 - **Laptop (`/display`)**: Three.js arena. Hi3D fighters are split into body parts (Hi3D character split) and animated per limb: spring-driven stances with follow-through, footwork and stepping, zone-specific slashes, hit/block/parry recoil, KO. Only fighters that have a limb split are offered, so nobody fights as a stiff statue. Slash trails, sparks, hit-stop, camera shake, synthesized sound effects. Fighting-game HUD (original design).
 - **Live commentary (`display/commentary.js`)**: pre-generated voice clips in `assets/voice/` (Microsoft neural voices via the free `edge-tts` tool; lines in `scripts/voice-lines.json`, regenerate with `python scripts/gen-voice.py`). Three voices: a ring announcer with arena reverb ("Ready?... FIGHT!", "K.O.!"), a deep fight-mic voice for hits, blocks and parries (PA filter, overdrive, compression, done live in WebAudio), and a booth caster for intros and tension. It reacts to first blood, combos, parries, power strikes, low health, the last 10 seconds and perfect rounds. `"commentary"` in `shared/config.json`: `full`, `announcer` or `off`.
 - **Phones (`/phone`)**: select flow + motion controller (DeviceMotion/DeviceOrientation) with haptics.
+- **Languages (`shared/i18n.js`)**: every phone and laptop screen in English and Bahasa Melayu (BM / EN button; `L` on the laptop).
+- **Music**: `assets/music/menu.m4a` in the menus and `assets/music/fight.m4a` during rounds, crossfaded and ducked under the announcer.
 - **Server (`/server`)**: Node.js + Socket.IO. Rooms, match flow, combat rules (`combat.js`), Hi3D Open Platform client for the face scan (`hi3d.js`).
 - **Tuning (`/shared/config.json`)**: every number: tilt angles, swing/twist thresholds, damage, stamina, timings, round length, face-scan settings.
 
@@ -54,7 +57,14 @@ Open the laptop page at `http://localhost:3000` (fast local model loading). The 
 
 **Face scan (optional):** create keys at <https://platform.hi3d.ai/console/apiKey> and set `HI3D_ACCESS_KEY` / `HI3D_SECRET_KEY` in `.env`. Without keys the game runs normally and players fight with the body skins.
 
-**Soundtrack (optional):** put a track you have the rights to at `assets/music.mp3`; it loops automatically.
+**Tuning the face fit:** open `/display/?head=/generated/<file>.glb` to put a scanned head on both fighters; `selfie.rigHeadScale` and `selfie.headLiftFrac` in `shared/config.json` adjust its size and height.
+
+## Privacy
+
+- The face photo is **optional** and only sent after the player ticks the consent box (privacy notice on the phone, in EN and BM).
+- The photo goes to the laptop and then to the Hi3D Open Platform, which returns the 3D head. Hi3D's own privacy policy covers its copy.
+- The laptop keeps photos and heads in `generated/` (gitignored) only for the room: they are deleted when the player taps *Remove my face*, when a new photo replaces the old one, when the laptop closes the room, and on every server start.
+- No accounts, no analytics. Names and moves only drive the match on screen.
 
 ## Hi3D usage
 
@@ -72,6 +82,8 @@ See [`assets/README.md`](assets/README.md). All fighters, the sword and all 9 st
 - [x] Hi3D fighters, sword and 9 stages
 - [x] Swing-gesture attacks, wrist-twist parry, practice meter
 - [x] Full match flow: select screens, VS, rounds, timer, results, rematch
-- [x] Live face → Hi3D Portrait head on the chosen body
+- [x] Live face → Hi3D Portrait head on the chosen body (auto neck cut, fits any skin)
+- [x] Main menu + character select, 6-digit room codes, English / Bahasa Melayu, menu and fight music, privacy notice, move tutorial
+- [ ] Sword grip and hand posture polish on some fighters
 - [ ] Laptop-webcam dodge (MediaPipe Pose)
 - [ ] Measured results from playtests: swings and active minutes per match, fun rating (1–5)

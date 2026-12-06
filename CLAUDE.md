@@ -107,8 +107,13 @@ Check which tools the server actually exposes before planning around them. Gener
 - [x] Face photo → Hi3D Open Platform Portrait head (`server/hi3d.js`, needs `HI3D_ACCESS_KEY`/`HI3D_SECRET_KEY`), worn on the skin via a clipping plane (`headCut`/`headHeight` per skin in `server/index.js`)
 - [x] Renamed to Duelicious; live emotional commentary (`display/commentary.js`, browser speech, subtitles)
 - [x] Only limb-split fighters (`assets/<file>_rig.glb`) are offered; spring/footwork animation in `display.js` (`spring`, `kick`, `animateRig`). Defaults: Elias (P1), Josta (P2) once their rigs exist
-- [ ] Test on two real phones over HTTPS; tune `motion` thresholds and per-skin head fit
+- [x] Elias rig regenerated (`assets/elias_rig.glb`); face head fits any rigged body (`trimBelow` neck cut + `selfie.rigHeadScale`/`headLiftFrac`)
+- [x] Main menu → character select on the laptop; 6-digit room codes (`room:peek`); EN/BM (`shared/i18n.js`); music (`assets/music/`); privacy (consent + face files deleted with the room); move tutorial during the face scan
+- [ ] Test on two real phones over HTTPS; tune `motion` thresholds
+- [ ] Sword grip / hand posture on some fighters (arms are one rigid part each)
 - [ ] Measured results for the pitch: swings and active minutes per match, fun rating (1–5)
 - [ ] Optional: webcam dodge (MediaPipe Pose) — only if everything above works
 
-Extra socket events added for the flow: `phone:name`, `phone:skin`, `phone:stage`, `phone:step`, `phone:ready`, `rematch`, `room` (server → all), `room:closed`. Face upload: `POST /api/selfie?room=&slot=` with a JPEG body.
+Note: the server wipes `generated/` on start, and `npm run dev` restarts on every file save.
+
+Extra socket events added for the flow: `room:peek`, `phone:clearHead`, `phone:name`, `phone:skin`, `phone:stage`, `phone:step`, `phone:ready`, `rematch`, `room` (server → all), `room:closed`. Face upload: `POST /api/selfie?room=&slot=` with a JPEG body.
